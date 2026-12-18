@@ -37,7 +37,7 @@ fn bool literal_char(char c) @inline
 
 
 // string = ml-basic-string / basic-string / ml-literal-string / literal-string
-fn Object*? Parser.string(&self)
+fn Object*? TomlParser.string(&self)
 {
 	// first quote
 	char quote = self.advance()!;
@@ -58,7 +58,6 @@ fn Object*? Parser.string(&self)
 		}
 		else
 		{
-			self.report_error("invalid quote; only use \" and '");
 			return parser::INVALID_QUOTE~;
 		}
 
@@ -79,7 +78,6 @@ fn Object*? Parser.string(&self)
 		}
 		else
 		{
-			self.report_error("invalid quote; only use \" and '");
 			return parser::INVALID_QUOTE~;
 		}
 
@@ -91,7 +89,7 @@ fn Object*? Parser.string(&self)
 // ml-basic-string-delim = 3quotation-mark
 // ml-basic-body = *mlb-content *( mlb-quotes 1*mlb-content ) [ mlb-quotes ]
 // mlb-quotes = 1*2quotation-mark
-fn Object*? Parser.ml_basic_string(&self) => @pool()
+fn Object*? TomlParser.ml_basic_string(&self) => @pool()
 {
 	// ml-basic-string-delim has been read at this point.
 
@@ -127,7 +125,6 @@ fn Object*? Parser.ml_basic_string(&self) => @pool()
 		switch
 		{
 			case len > 5:
-				self.report_error("terminal quote sequence is invalid; there are too many..");
 				return parser::INVALID_TERMINAL_QUOTES~;
 			case len >= 3:
 				break LOOP;
@@ -144,7 +141,7 @@ fn Object*? Parser.ml_basic_string(&self) => @pool()
 // mlb-unescaped = wschar / 0x21 / 0x23 - 0x5B / 0x5D - 0x7E / non-ascii
 // mlb-escaped-nl = escape ws newline *( wschar / newline )
 // non-ascii = 0x80-D7FF / 0xE000-10FFFF
-fn void? Parser.mlb_content(&self, DString *buf)
+fn void? TomlParser.mlb_content(&self, DString *buf)
 {
 	// mlb-content = mlb-char / newline / mlb-escaped-nl
 	char c;
@@ -216,7 +213,6 @@ fn void? Parser.mlb_content(&self, DString *buf)
 					}
 					else
 					{
-						self.report_error("invalid escaped unicode sequence");
 						return parser::INVALID_ESCAPE_UNICODE~;
 					}
 				}
@@ -266,7 +262,7 @@ fn void? Parser.mlb_content(&self, DString *buf)
 // escape = 0x5C ; \
 // escape-seq-char = 0x22 / 0x5C / 0x62 / 0x66 / 0x6E / 0x72 / 0x72 / unicode??
 // non-ascii = 0x80-D7FF / 0xE000-10FFFF
-fn Object*? Parser.basic_string(&self) => @pool()
+fn Object*? TomlParser.basic_string(&self) => @pool()
 {
 	// beginning quote is already consumed.
 
@@ -328,7 +324,6 @@ fn Object*? Parser.basic_string(&self) => @pool()
 					}
 					else
 					{
-						self.report_error("invalid escaped unicode sequence");
 						return parser::INVALID_ESCAPE_UNICODE~;
 					}
 				}
@@ -346,14 +341,12 @@ fn Object*? Parser.basic_string(&self) => @pool()
 			}
 			else
 			{
-				self.report_error("invalid escape sequence");
 				return parser::INVALID_ESCAPE_SEQUENCE~;
 			}
 		}
 
 		if (self.accept('"')) break LOOP;
 
-		self.report_error("missing closing quote \"");
 		return parser::UNCLOSED_QUOTE~;
 	}
 
@@ -364,7 +357,7 @@ fn Object*? Parser.basic_string(&self) => @pool()
 //			ml-literal-string-delim
 // ml-literal-string-delim = 3apostrophe
 // ml-literal-body = "mll-content *( mll-quotes 1*mll-content ) [ mll-quotes ]
-fn Object*? Parser.ml_literal_string(&self) => @pool()
+fn Object*? TomlParser.ml_literal_string(&self) => @pool()
 {
 	// ml-literal-string-delim has been read at this point.
 
@@ -399,7 +392,6 @@ fn Object*? Parser.ml_literal_string(&self) => @pool()
 		switch
 		{
 			case len > 5:
-				self.report_error("terminal apostrophe sequence is invalid; there are too many..");
 				return parser::INVALID_TERMINAL_QUOTES~;
 			case len >= 3:
 				break LOOP;
@@ -411,7 +403,6 @@ fn Object*? Parser.ml_literal_string(&self) => @pool()
 	// must have at least 3 chars (''') in smallest ml string
 	if (buf.len() < 3)
 	{
-		self.report_error("multi-line string is not long enough; did add three apostrophes on both sides?");
 		return parser::MULTILINE_STRING_TOO_SHORT~;
 	}
 
@@ -422,7 +413,7 @@ fn Object*? Parser.ml_literal_string(&self) => @pool()
 // mll-char = 0x09 / 0x20 - 0x26 / 0x28 - 0x7E / non-ascii
 // mll-quotes = 1*2apstrophe
 // non-ascii = 0x80-D7FF / 0xE000-10FFFF
-fn void? Parser.mll_content(&self, DString *buf)
+fn void? TomlParser.mll_content(&self, DString *buf)
 {
 	// mll-content = mll-char / newline
 	char c;
@@ -469,7 +460,7 @@ fn void? Parser.mll_content(&self, DString *buf)
 // literal-string = apostrophe *literal-char apostrophe
 // literal-char = 0x09 / 0x20 - 0x26 / 0x28 - 0x7E / non-ascii
 // non-ascii = 0x80-D7FF / 0xE000-10FFFF
-fn Object*? Parser.literal_string(&self) => @pool()
+fn Object*? TomlParser.literal_string(&self) => @pool()
 {
 	// beginning apostrophe is already consumed.
 
@@ -495,7 +486,6 @@ fn Object*? Parser.literal_string(&self) => @pool()
 		{
 			if (!self.accept('\''))
 			{
-				self.report_error("missing closing apostrophe '");
 				return parser::UNCLOSED_QUOTE~;
 			}
 			break LOOP;
@@ -505,7 +495,7 @@ fn Object*? Parser.literal_string(&self) => @pool()
 	return object::new_string(self.allocator, buf.str_view());
 }
 
-fn Char32? Parser.scan_unicode(&self)
+fn Char32? TomlParser.scan_unicode(&self)
 {
 	sz len = math::min(4, (int)(self.input.len - self.pos));
 	Char32 codepoint = conv::utf8_to_char32(&self.input[self.pos], &len)!;

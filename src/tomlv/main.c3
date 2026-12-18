@@ -28,9 +28,11 @@ fn int main(String[] args)
 		}
 	}
 
-	TomlData? td = toml::from_stream(io::stdin());
+	TomlParseError error;
+	TomlData? td = toml::from_stream(io::stdin(), mem, &error);
 	if (catch err = td)
 	{
+		print_diagnostic(error);
 		io::eprintfn("  Invalid TOML: %s", err);
 		return 1;
 	}
@@ -47,3 +49,11 @@ fn int main(String[] args)
 
 	return 0;
 }
+
+fn void print_diagnostic(TomlParseError error)
+{
+	io::eprintfn("  Line %d, Col %d:", error.where.line, error.where.column);
+	io::eprintn((String)error.snippet[:error.snippet_len]);
+	io::eprintfn("%*s^", error.caret_offset, "");
+}
+

@@ -34,7 +34,7 @@ const TOML_DOC = `
 
 fn void test_parser_toml_doc() @test
 {
-	toml::parser::Parser scan;
+	toml::parser::TomlParser scan;
 	scan.init(TOML_DOC, tmem);
 	Object* obj = scan.toml()!!;
 	//io::printn(obj);
@@ -126,7 +126,7 @@ fn void parser_value_string() @test
 
 	foreach (i, t : tests)
 	{
-		toml::parser::Parser p;
+		toml::parser::TomlParser p;
 		String s = p.init(t.input, tmem).string()!!.s;
 		assert(s == t.want,
 			"test %d [%s]: got: %s, but want: %s",
@@ -136,7 +136,7 @@ fn void parser_value_string() @test
 
 fn void parser_array_tables() @test
 {
-	toml::parser::Parser p;
+	toml::parser::TomlParser p;
 	p.init(`
 		[[product]]
 		widget.color = "green"
@@ -157,7 +157,7 @@ fn void parser_array_tables() @test
 
 fn void parser_inline_tables() @test
 {
-	toml::parser::Parser p;
+	toml::parser::TomlParser p;
 	p.init(
 	`widget = { color = "green", price = 3.14, vendors = ["abc", "def"]}`,
 		tmem,
@@ -239,7 +239,7 @@ fn void parser_value_integer() @test
 
 	foreach (i, t : tests)
 	{
-		toml::parser::Parser p;
+		toml::parser::TomlParser p;
 		p.init(t.input, tmem);
 		Object *integer = p.number_or_datetime()!!;
 		assert(integer.is_int(),
@@ -321,7 +321,7 @@ fn void parser_value_float() @test
 
 	foreach (i, t : tests)
 	{
-		toml::parser::Parser p;
+		toml::parser::TomlParser p;
 		p.init(t.input, tmem);
 		Object *real = p.number_or_datetime()!!;
 		assert(real.is_float(),
@@ -525,7 +525,7 @@ fn void parser_toml_test_invalid() @test => @pool()
 
 	foreach (t : invalid_tests)
 	{
-		toml::parser::Parser p;
+		toml::parser::TomlParser p;
 		p.init(t.input, tmem);
 		assert(!@ok(p.toml()), "unittest '%s' should fail.", t.name);
 	}
@@ -546,7 +546,7 @@ fn void parser_toml_test_valid() @test => @pool()
 
 	foreach (t : valid_tests)
 	{
-		toml::parser::Parser p;
+		toml::parser::TomlParser p;
 		p.init(t.input, tmem);
 		assert(@ok(p.toml()), "unittest '%s' should pass.", t.name);
 	}

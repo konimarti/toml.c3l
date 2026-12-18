@@ -9,9 +9,8 @@ faultdef INVALID_INPUT_FORMAT;
 
 struct TomlData (Printable)
 {
-	Object* table;
-	String input;
 	Allocator allocator;
+	Object* table;
 }
 
 fn sz? TomlData.to_format(&self, Formatter* formatter) @dynamic
@@ -129,7 +128,7 @@ fn sz? to_tagged_json(Object *self, Formatter* formatter) => @pool()
 	}
 }
 
-fn Object*? TomlData.get(&self, String dotted_keys) @operator([])
+fn Object*? TomlData.get(&self, String dotted_keys) @operator([]) => @pool()
 {
 	String[] keys = dotted_keys.tsplit(".", 0);
 	Object* value = self.table;
@@ -142,58 +141,55 @@ fn Object*? TomlData.get(&self, String dotted_keys) @operator([])
 
 fn void TomlData.free(&self)
 {
-	if (self.table)
-	{
-		self.table.free();
-	}
-	alloc::free(self.allocator, self.input);
+	if (self.table) self.table.free();
 }
 
-fn TomlData? from_file(String filename, Allocator allocator = mem, bool verbose = true)
+fn TomlData? from_file(String filename, Allocator allocator = mem, TomlParseError *error = null)
 {
 	File f = file::open(filename, "r")!;
 	defer (void)f.close();
-	return from_stream(&f, allocator, verbose)!;
+	return from_stream(&f, allocator, error)!;
 }
 
-fn TomlData? from_stream(InStream reader, Allocator allocator = mem, bool verbose = true) => @pool()
+fn TomlData? from_stream(InStream reader, Allocator allocator = mem, TomlParseError *error = null) => @pool()
 {
 	ByteWriter writer;
 	io::copy_to(reader, writer.tinit())!;
-	String input = writer.str_view().copy(allocator);
-	return {
-		.input     = input,
-		.table     = (toml::parser::Parser){}.init(input, allocator, verbose).toml()!,
-		.allocator = allocator
-	};
+	return from_string(writer.str_view(), allocator, error);
 }
 
-fn TomlData? from_string(String s, Allocator allocator = mem, bool verbose = true)
+fn TomlData? from_string(String s, Allocator allocator = mem, TomlParseError *error = null)
 {
-	String input = s.copy(allocator);
+	TomlParser p;
+	p.init(s, allocator);
+	Object*? table = p.toml();
+	if (catch err = table)
+	{
+		if (error != null) *error = p.capture_error(err);
+		return err~;
+	}
 	return {
-		.input     = input,
-		.table     = (toml::parser::Parser){}.init(input, allocator, verbose).toml()!,
+		.table     = table,
 		.allocator = allocator
 	};
 }
 
-macro TomlData? parse(input, Allocator allocator = mem, bool verbose = true)
+macro TomlData? parse(input, Allocator allocator = mem, TomlParseError *error = null)
 {
 	$switch $Typeof(input):
 		$case InStream:
-			return from_stream(input, allocator, verbose);
+			return from_stream(input, allocator, error);
 		$case DString:
-			return from_string(input.str_view(), allocator, verbose);
+			return from_string(input.str_view(), allocator, error);
 		$case String:
-			return from_string(input, allocator, verbose);
+			return from_string(input, allocator, error);
 		$case char[]:
-			return from_string((String)input[..], allocator, verbose);
+			return from_string((String)input[..], allocator, error);
 		$default:
 			return INVALID_INPUT_FORMAT~;
 	$endswitch
 }
-macro TomlData? tparse(input, bool verbose = true) => load(input, tmem, verbose);
+macro TomlData? tparse(input, TomlParseError *error = null) => load(input, tmem, error);
 
 fn Type? decode(TomlData toml_data) <Type>
 {

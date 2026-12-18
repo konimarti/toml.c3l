@@ -19,7 +19,6 @@ faultdef DUPLICATED_KEY,
 	INVALID_UNICODE,
 	INVALID_NON_ASCII,
 	INVALID_UNDERSCORE,
-	INVALID_SCALAR_UNICODE,
  	INVALID_LINE_ENDING_BACKSLASH,
 	INVALID_TABLE,
 	INVALID_ARRAY_TABLE,
@@ -37,36 +36,33 @@ faultdef DUPLICATED_KEY,
 	UNCLOSED_MULTILINE,
 	MISSING_KEYVAL_SEPARATOR,
 	MISSING_TABLE_NAME,
-	MISSING_TERMINAL_QUOTE,
 	MISSING_NEWLINE,
-	MISSING_COMMA,
 	MULTILINE_STRING_TOO_SHORT,
 	UNMUTABLE_INLINE_TABLES,
-	UNSIGNED_WITH_SIGN,
-	MULTIPLE_ERRORS;
+	UNSIGNED_WITH_SIGN;
 
-struct Cursor
+struct TomlCursor
 {
 	String input;
 	sz pos;
 	sz line, column;
 }
 
-fn void Cursor.init(&self, String input)
+fn void TomlCursor.init(&self, String input)
 {
 	*self = { .input = input, .pos = 0, .line = 1, .column = 1 };
 }
 
-fn bool Cursor.at_end(&self, sz offset = 0) => self.pos + offset >= self.input.len;
+fn bool TomlCursor.at_end(&self, sz offset = 0) => self.pos + offset >= self.input.len;
 
 
-fn char Cursor.peek_at(&self, sz offset) => self.at_end(offset) ? '\0' : self.input[self.pos + offset];
-fn char Cursor.peek(&self) @inline => self.peek_at(0);
+fn char TomlCursor.peek_at(&self, sz offset) => self.at_end(offset) ? '\0' : self.input[self.pos + offset];
+fn char TomlCursor.peek(&self) @inline => self.peek_at(0);
 
 <*
  @require !self.at_end() : "advance past end of input"
 *>
-fn char? Cursor.advance(&self)
+fn char? TomlCursor.advance(&self)
 {
 	if (self.at_end()) return io::EOF~;
 	self.column++;
@@ -78,23 +74,22 @@ fn char? Cursor.advance(&self)
 	return self.input[self.pos++];
 }
 
-fn bool Cursor.accept(&self, char c)
+fn bool TomlCursor.accept(&self, char c)
 {
 	if (self.peek() != c) return false;
 	(void)self.advance();
 	return true;
 }
 
-
-fn void? Cursor.expect(&self, char c, fault err)
+fn void? TomlCursor.expect(&self, char c, fault err)
 {
 	if (!self.accept(c)) return err~;
 }
 
-fn bool Cursor.accept_word(&self, String word)
+fn bool TomlCursor.accept_word(&self, String word)
 {
 	sz backup = self.pos;
-	Location loc = self.location();
+	TomlLocation loc = self.location();
 	foreach (c : word)
 	{
 		if (!self.accept(c))
@@ -108,19 +103,31 @@ fn bool Cursor.accept_word(&self, String word)
 	return true;
 }
 
-fn String Cursor.since(&self, sz start) @inline => self.input[start..self.pos-1];
+fn String TomlCursor.since(&self, sz start) @inline => self.input[start..self.pos-1];
 
-struct Location
+struct TomlLocation
 {
 	sz line;
 	sz column;
 }
 
-fn Location Cursor.location(&self) => { self.line, self.column };
+fn TomlLocation TomlCursor.location(&self) => { self.line, self.column };
 
-struct Parser
+const TOML_ERROR_WINDOW @private = 40;
+const TOML_ERROR_LEN @private = 2 * TOML_ERROR_WINDOW;
+
+struct TomlParseError
 {
-	inline Cursor cursor;
+	fault code;
+	TomlLocation where;
+	char[TOML_ERROR_LEN] snippet;
+	sz snippet_len;
+	sz caret_offset;
+}
+
+struct TomlParser
+{
+	inline TomlCursor cursor;
 	Allocator allocator;
 	Object* current_table;
 	TableList explicit_tables;
@@ -130,39 +137,43 @@ struct Parser
 	bool verbose;
 }
 
-fn Parser* Parser.init(&self, String s, Allocator allocator, bool verbose = true)
+fn TomlParser* TomlParser.init(&self, String s, Allocator allocator, bool verbose = true)
 {
 	*self = { .allocator = allocator, .verbose = verbose };
 	self.cursor.init(s);
 	return self;
 }
 
-
-fn void Parser.report_error(&self, String msg, bool full_report = false)
+fn TomlParseError TomlParser.capture_error(&self, fault code)
 {
-	sz start, end;
+	TomlLocation where = self.location();
+	TomlParseError err = { .code = code, .where = where };
 
-	if (!self.verbose) return;
+	sz line_start = self.pos - (where.column - 1);
+	sz line_end = self.input.len - 1;
+	if (try idx = self.input[line_start..].index_of_char('\n')) line_end = line_start + idx;
 
-	Location loc = self.cursor.location();
-
-	io::eprintfn("TOML ERROR -- Line %d, Col %d: %s", loc.line, loc.column, msg)!!;
-
-	if (full_report)
+	sz display_start = line_start;
+	if (self.pos > TOML_ERROR_WINDOW && self.pos - TOML_ERROR_WINDOW > line_start)
 	{
-		start = (sz)(self.cursor.pos - loc.column + 1);
-		if (start < 0 || start >= self.cursor.input.len) return;
-
-		end = self.cursor.input.len - 1;
-		if (try index = self.cursor.input[start .. ].index_of_char('\n')) end = start + index;
-
-		io::eprintn(self.cursor.input[start .. end].trim_right());
-		if (loc.column > 0) io::eprintfn("%*s^", loc.column - 1, "");
+		display_start = self.pos - TOML_ERROR_WINDOW;
 	}
+
+	sz display_end = line_end;
+	if (self.pos + TOML_ERROR_WINDOW < line_end) display_end = self.pos + TOML_ERROR_WINDOW;
+
+	String slice = self.input[display_start..display_end].trim_right();
+	err.snippet_len = slice.len > TOML_ERROR_LEN ? TOML_ERROR_LEN : slice.len;
+	for (sz i = 0; i < err.snippet_len; i++)
+	{
+		err.snippet[i] = slice[i];
+	}
+	err.caret_offset = self.pos - display_start;
+
+	return err;
 }
 
 fn bool is_ws(char c) => (c == 0x20 || c == 0x09);
-
 
 // newline =  x0A     ; LF
 // newline =/ x0D.0A  ; CRLF
@@ -188,7 +199,7 @@ fn bool is_unquoted_key(char c)
 	return (c.is_alpha() || c.is_digit() || c == '-' || c == '_');
 }
 
-fn void? Parser.skip_ws(&self)
+fn void? TomlParser.skip_ws(&self)
 {
 	while (is_ws(self.peek())) self.advance()!;
 }
@@ -197,7 +208,7 @@ fn void? Parser.skip_ws(&self)
 // comment-start-symboel = #
 // non-eol =  0x09 / 0x20 - 0x7f / non-ascii
 // non-ascii = 0x80 - D7FF/ 0xE000 - 10FFFF
-fn void? Parser.skip_comment(&self)
+fn void? TomlParser.skip_comment(&self)
 {
 	if (!self.accept('#')) return;
 
@@ -219,7 +230,7 @@ fn void? Parser.skip_comment(&self)
 }
 
 // sw-comment-newline = *( wschar / [comment ] newline )
-fn void? Parser.skip_ws_comment_newline(&self)
+fn void? TomlParser.skip_ws_comment_newline(&self)
 {
 	while LOOP: (1)
 	{
@@ -242,7 +253,7 @@ fn void? Parser.skip_ws_comment_newline(&self)
 	}
 }
 
-fn Object*? Parser.boolean(&self)
+fn Object*? TomlParser.boolean(&self)
 {
 	bool value;
 
@@ -256,7 +267,6 @@ fn Object*? Parser.boolean(&self)
 	}
 	else
 	{
-		self.report_error("could not parse boolean; did you misspell 'true' or 'false'");
 		return INVALID_BOOLEAN~;
 	}
 
@@ -268,7 +278,7 @@ fn Object*? Parser.boolean(&self)
 // inline-table-close = ws '}'
 // inline-table-sep = ws ',' ws
 // inline-table-keyvals = keyval [ inline-table-sep inline-table-keyvals ]
-fn Object*? Parser.inline_table(&self)
+fn Object*? TomlParser.inline_table(&self)
 {
 	self.accept('{');
 
@@ -301,7 +311,6 @@ fn Object*? Parser.inline_table(&self)
 
 	if (!self.accept('}'))
 	{
-		self.report_error("expected '}'");
 		return UNCLOSED_INLINE_TABLE~;
 	}
 
@@ -311,7 +320,7 @@ fn Object*? Parser.inline_table(&self)
 	return table;
 }
 
-fn Object*? Parser.value(&self)
+fn Object*? TomlParser.value(&self)
 {
 	switch (self.peek())
 	{
@@ -338,7 +347,7 @@ fn Object*? Parser.value(&self)
 // dotted-key = simple-key 1*( dot-sep simple-key )
 //
 // Returns true when keys were parsed.
-fn bool? Parser.key(&self, StringList *list)
+fn bool? TomlParser.key(&self, StringList *list)
 {
 	String text;
 	Object *s;
@@ -379,28 +388,24 @@ fn bool? Parser.key(&self, StringList *list)
 	}
 }
 
-fn void? Parser.insert(&self, Object *table, StringList k, Object* v)
+fn void? TomlParser.insert(&self, Object *table, StringList k, Object* v)
 {
 	String key = k.pop()!;
 	Object* target = self.create_table(k, table, false, true)!;
 	if (!target.is_keyable())
 	{
-		self.report_error("key does not point to a table");
 		return INVALID_KEY~;
 	}
 	if (target.has_key(key))
 	{
-		self.report_error("key is already used; duplicated keys are not supported.");
 		return DUPLICATED_KEY~;
 	}
 	else if (self.inline_tables.contains(target))
 	{
-		self.report_error("keys cannot be added to inline tables outside the braces");
 		return UNMUTABLE_INLINE_TABLES~;
 	}
 	else if (self.array_of_tables.contains(target))
 	{
-		self.report_error("keys cannot be added to array of tables");
 		return UNMUTABLE_INLINE_TABLES~;
 	}
 	target.set(key, v);
@@ -408,7 +413,7 @@ fn void? Parser.insert(&self, Object *table, StringList k, Object* v)
 
 // keyval = key keyval-sep val
 // keyval-sep = ws '=' ws
-fn void? Parser.keyval(&self, Object *current_table) => @pool()
+fn void? TomlParser.keyval(&self, Object *current_table) => @pool()
 {
 	StringList key;
 	key.tinit(4);
@@ -420,7 +425,6 @@ fn void? Parser.keyval(&self, Object *current_table) => @pool()
 	self.skip_ws()!;
 	if (!self.accept('='))
 	{
-		self.report_error("expected '='");
 		return MISSING_KEYVAL_SEPARATOR~;
 	}
 	self.skip_ws()!;
@@ -431,7 +435,7 @@ fn void? Parser.keyval(&self, Object *current_table) => @pool()
 	self.insert(current_table, key, val)!;
 }
 
-fn Object*? Parser.get_table(&self, StringList tables, Object *cur)
+fn Object*? TomlParser.get_table(&self, StringList tables, Object *cur)
 {
 	foreach(table : tables)
 	{
@@ -441,7 +445,7 @@ fn Object*? Parser.get_table(&self, StringList tables, Object *cur)
 	return cur;
 }
 
-fn Object*? Parser.create_table(&self, StringList tables, Object *cur, bool array_of_table, bool save_implicit)
+fn Object*? TomlParser.create_table(&self, StringList tables, Object *cur, bool array_of_table, bool save_implicit)
 {
 	foreach(table : tables)
 	{
@@ -460,7 +464,6 @@ fn Object*? Parser.create_table(&self, StringList tables, Object *cur, bool arra
 
 		if (self.inline_tables.contains(cur))
 		{
-			self.report_error("keys cannot be added to inline tables outside the braces");
 			return UNMUTABLE_INLINE_TABLES~;
 		}
 
@@ -476,7 +479,6 @@ fn Object*? Parser.create_table(&self, StringList tables, Object *cur, bool arra
 
 			if (self.explicit_tables.contains(cur))
 			{
-				self.report_error("table is already defined explicitly");
 				return INVALID_TABLE~;
 			}
 
@@ -514,7 +516,7 @@ fn Object*? Parser.create_table(&self, StringList tables, Object *cur, bool arra
 //
 // array-table-open = '[[' ws
 // array-table-close = ws ']]' ws
-fn Object*? Parser.table(&self, Object *obj) => @pool()
+fn Object*? TomlParser.table(&self, Object *obj) => @pool()
 {
 	self.accept('[');
 
@@ -527,7 +529,6 @@ fn Object*? Parser.table(&self, Object *obj) => @pool()
 
 	if (!self.key(&key)!)
 	{
-		self.report_error("you must specify a table name between [ and ]");
 		return MISSING_TABLE_NAME~;
 	}
 
@@ -548,21 +549,18 @@ fn Object*? Parser.table(&self, Object *obj) => @pool()
 			// Regular table already exists as an implicit table
 			if (self.implicit_tables.contains(tab))
 			{
-				self.report_error("table already exists (implicitly defined)");
 				return DUPLICATED_TABLE~;
 			}
 
 			// Cannot have two explicitly defined tables either
 			if (self.explicit_tables.contains(tab))
 			{
-				self.report_error("table already exists (explicitly defined)");
 				return DUPLICATED_TABLE~;
 			}
 
 			// Cannot conflict with an array of tables
 			if (self.array_of_tables.contains(tab))
 			{
-				self.report_error("table already exists (array of tables)");
 				return DUPLICATED_TABLE~;
 			}
 		}
@@ -573,12 +571,10 @@ fn Object*? Parser.table(&self, Object *obj) => @pool()
 	self.skip_ws()!;
 
 	if (!self.accept(']')) {
-		self.report_error("expected ']'; did you forget to add the closing bracket ']'?");
 		return UNCLOSED_STD_TABLE~;
 	}
 
 	if (array_of_table && !self.accept(']')) {
-		self.report_error("expected ']]'; did you forget to add an additonal ']'?");
 		return UNCLOSED_ARRAY_TABLE~;
 	}
 
@@ -590,7 +586,7 @@ fn Object*? Parser.table(&self, Object *obj) => @pool()
 // expression =  ws [ comment ]
 // expression =/ ws keyval ws [ comment ]
 // expression =/ ws table ws [ comment ]
-fn void? Parser.expression(&self, Object *obj)
+fn void? TomlParser.expression(&self, Object *obj)
 {
 	self.skip_ws()!;
 	self.skip_comment()!;
@@ -612,7 +608,7 @@ fn void? Parser.expression(&self, Object *obj)
 // toml = expression *( newline expression )
 // newline =  0x0A
 // newline =/ 0x0D.0x0A
-fn Object*? Parser.toml(&self) => @pool()
+fn Object*? TomlParser.toml(&self) => @pool()
 {
 	Object* root = object::new_obj(self.allocator);
 	self.current_table = root;
@@ -622,33 +618,18 @@ fn Object*? Parser.toml(&self) => @pool()
 	self.inline_tables.tinit();
 	self.array_of_tables.tinit();
 
-	fault last_error;
 	int max_lines = int::max;
 	while LOOP: (max_lines--) {
 		if (catch err = self.expression(root))
 		{
 			if (err == io::EOF) break LOOP;
-
-			self.report_error(string::tformat("%s", err), true);
-
-			last_error = last_error ? MULTIPLE_ERRORS : err;
-
-			// synchronize parser after error by moving to the next
-			// newline.
-			while (non_eol(self.peek()))
-			{
-				if (catch adv_err = self.advance())
-				{
-					if (adv_err == io::EOF) break LOOP;
-				}
-			}
+			return err~;
 		}
 
 		if (self.accept('\r'))
 		{
 			if (self.at_end() || self.peek() != '\n')
 			{
-				self.report_error("Bare CR are not allowed.", true);
 				return MISSING_NEWLINE~;
 			}
 		}
@@ -656,15 +637,8 @@ fn Object*? Parser.toml(&self) => @pool()
 		if (!self.accept('\n'))
 		{
 			if (self.at_end()) break LOOP;
-			io::printfn("remaining: %s", (String)self.input[self.pos ..]);
-			self.report_error("Missing Newline after an expression", true);
 			return MISSING_NEWLINE~;
 		}
 	}
-
-	// If en error has been encountered, return it
-	if (last_error) return last_error~;
-
 	return root;
 }
-

@@ -50,7 +50,7 @@ struct Token
 	bool has_sign;
 }
 
-fn Object*? Parser.number_or_datetime(&self) => @pool()
+fn Object*? TomlParser.number_or_datetime(&self) => @pool()
 {
 	Token tok = {
 		.type = TokenType.INTEGER,
@@ -94,7 +94,6 @@ fn Object*? Parser.number_or_datetime(&self) => @pool()
 			}
 			return INVALID_DATETIME~;
 		default:
-			self.report_error("invalid token type in parsing a number of a datetime.");
 			return parser::INVALID_TOKEN_TYPE~;
 	}
 }
@@ -104,7 +103,7 @@ fn Object*? Parser.number_or_datetime(&self) => @pool()
  '.'
  @param [&in] p
 *>
-fn bool valid_surround(Parser *p, char c, Accept is_valid = &ascii::is_digit) @local
+fn bool valid_surround(TomlParser *p, char c, Accept is_valid = &ascii::is_digit) @local
 {
 	String str @noinit;
 	sz i, n;
@@ -120,7 +119,7 @@ fn bool valid_surround(Parser *p, char c, Accept is_valid = &ascii::is_digit) @l
 	return false;
 }
 
-fn void? Parser.integer(&self, Token *tok)
+fn void? TomlParser.integer(&self, Token *tok)
 {
 	switch (self.peek())
 	{
@@ -183,7 +182,7 @@ fn void? Parser.integer(&self, Token *tok)
 //
 // special-float = [ minus / plus ] ( inf / nan )
 //
-fn void? Parser.parse_float(&self, Token *tok)
+fn void? TomlParser.parse_float(&self, Token *tok)
 {
 	tok.type = FLOAT;
 
@@ -213,7 +212,7 @@ fn void? Parser.parse_float(&self, Token *tok)
 	self.parse_float(tok)!;
 }
 
-fn void? Parser.date_time(&self, Token *tok)
+fn void? TomlParser.date_time(&self, Token *tok)
 {
 	tok.type = DATETIME;
 	switch (self.peek())
@@ -237,7 +236,7 @@ fn void? Parser.date_time(&self, Token *tok)
 
 alias Accept = fn bool(char);
 
-fn void? Parser.parse_int(&self, DString s, Accept accept)
+fn void? TomlParser.parse_int(&self, DString s, Accept accept)
 {
 	char c;
 
@@ -257,7 +256,7 @@ fn void? Parser.parse_int(&self, DString s, Accept accept)
 	}
 }
 
-fn void? Parser.hex_int(&self, DString s) => self.parse_int(s, &ascii::is_xdigit)!;
-fn void? Parser.oct_int(&self, DString s) => self.parse_int(s, &ascii::is_odigit)!;
-fn void? Parser.bin_int(&self, DString s) => self.parse_int(s, &ascii::is_bdigit)!;
+fn void? TomlParser.hex_int(&self, DString s) => self.parse_int(s, &ascii::is_xdigit)!;
+fn void? TomlParser.oct_int(&self, DString s) => self.parse_int(s, &ascii::is_odigit)!;
+fn void? TomlParser.bin_int(&self, DString s) => self.parse_int(s, &ascii::is_bdigit)!;
 
