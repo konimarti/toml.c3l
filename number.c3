@@ -102,6 +102,7 @@ fn Object*? Parser.number_or_datetime(&self) => @pool()
 <*
  Checks if the char is surrounded by two appropriate digits; applies to '_' and
  '.'
+ @param [&in] p
 *>
 fn bool valid_surround(Parser *p, char c, Accept is_valid = &ascii::is_digit) @local
 {
