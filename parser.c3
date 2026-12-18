@@ -94,11 +94,14 @@ fn void? Cursor.expect(&self, char c, fault err)
 fn bool Cursor.accept_word(&self, String word)
 {
 	sz backup = self.pos;
+	Location loc = self.location();
 	foreach (c : word)
 	{
 		if (!self.accept(c))
 		{
 			self.pos = backup;
+			self.line = loc.line;
+			self.column = loc.column;
 			return false;
 		}
 	}
