@@ -12,7 +12,7 @@ import std::collections::object @public;
 fn Object*? Parser.array(&self)
 {
 	// array-open
-	self.must('[');
+	self.accept('[');
 
 	Object* arr = object::new_obj(self.allocator);
 	object::object_init_array_if_needed(arr);
@@ -21,7 +21,7 @@ fn Object*? Parser.array(&self)
 	{
 		self.skip_ws_comment_newline()!;
 
-		if (self.must(']')) break LOOP;
+		if (self.accept(']')) break LOOP;
 
 		arr.push_object(self.value()!);
 

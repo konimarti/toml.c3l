@@ -39,16 +39,14 @@ fn bool literal_char(char c) @inline
 // string = ml-basic-string / basic-string / ml-literal-string / literal-string
 fn Object*? Parser.string(&self)
 {
-	self.start = self.current;
-
 	// first quote
 	char quote = self.advance()!;
 
 	// second quote
-	if (self.must(quote)) {
+	if (self.accept(quote)) {
 
 		// if no third quote is found, then return empty string.
-		if (!self.must(quote)) return object::new_string(self.allocator, "");
+		if (!self.accept(quote)) return object::new_string(self.allocator, "");
 
 		if (quote == '"')
 		{
@@ -120,7 +118,7 @@ fn Object*? Parser.ml_basic_string(&self) => @pool()
 
 		// Maximum munch for quotes, but cannot have more than 5
 		len = 0;
-		while (!self.at_end() && self.must('"'))
+		while (!self.at_end() && self.accept('"'))
 		{
 			buf.append_char('"');
 			len++;
@@ -185,12 +183,12 @@ fn void? Parser.mlb_content(&self, DString *buf)
 
 		// mlb-char = escaped
 		// mlb-escaped-nl = escape ws newline *( wschar / newline )
-		if (self.must(ESCAPE))
+		if (self.accept(ESCAPE))
 		{
 			if (escape_seq_char(self.peek()))
 			{
 				char u;
-				usz n, start;
+				sz n, start;
 
 				u = self.advance()!;
 				switch (u)
@@ -208,8 +206,8 @@ fn void? Parser.mlb_content(&self, DString *buf)
 				}
 				if (n == 0) continue;
 
-				start = self.current;
-				for (usz i = 0; i < n; i++)
+				start = self.pos;
+				for (sz i = 0; i < n; i++)
 				{
 					if (self.peek().is_xdigit())
 					{
@@ -224,7 +222,7 @@ fn void? Parser.mlb_content(&self, DString *buf)
 				}
 
 				// Parse Unicode escape sequence into unicode codepoint
-				uint codepoint = (uint)string::tformat("0x%s", self.s[start:n]).to_int()!;
+				uint codepoint = (uint)string::tformat("0x%s", self.input[start:n]).to_int()!;
 
 				// Verify that it is a scalar Unicode codepoint
 				if (!is_scalar_unicode(codepoint)) return INVALID_UNICODE~;
@@ -297,12 +295,12 @@ fn Object*? Parser.basic_string(&self) => @pool()
 		}
 
 		// escaped = escape escape-seq-char
-		if (self.must(ESCAPE))
+		if (self.accept(ESCAPE))
 		{
 			if (escape_seq_char(c))
 			{
 				char u;
-				usz n, start;
+				sz n, start;
 
 				u = self.advance()!;
 				switch (u)
@@ -321,8 +319,8 @@ fn Object*? Parser.basic_string(&self) => @pool()
 				if (n == 0) continue;
 
 				// Unicode handling
-				start = self.current;
-				for (usz i = 0; i < n; i++)
+				start = self.pos;
+				for (sz i = 0; i < n; i++)
 				{
 					if (self.peek().is_xdigit())
 					{
@@ -336,7 +334,7 @@ fn Object*? Parser.basic_string(&self) => @pool()
 				}
 
 				// Parse Unicode escape sequence into unicode codepoint
-				uint codepoint = (uint)string::tformat("0x%s", self.s[start:n]).to_int()!;
+				uint codepoint = (uint)string::tformat("0x%s", self.input[start:n]).to_int()!;
 
 				// Verify that it is a scalar Unicode codepoint
 				if (!is_scalar_unicode(codepoint)) return INVALID_UNICODE~;
@@ -353,7 +351,7 @@ fn Object*? Parser.basic_string(&self) => @pool()
 			}
 		}
 
-		if (self.must('"')) break LOOP;
+		if (self.accept('"')) break LOOP;
 
 		self.report_error("missing closing quote \"");
 		return parser::UNCLOSED_QUOTE~;
@@ -393,7 +391,7 @@ fn Object*? Parser.ml_literal_string(&self) => @pool()
 		// maximum much for quotes, but cannot have more than 5
 		// terminal quotes
 		int len = 0;
-		while (!self.at_end() && self.must('\''))
+		while (!self.at_end() && self.accept('\''))
 		{
 			buf.append_char('\'');
 			len++;
@@ -495,7 +493,7 @@ fn Object*? Parser.literal_string(&self) => @pool()
 		}
 		else
 		{
-			if (!self.must('\''))
+			if (!self.accept('\''))
 			{
 				self.report_error("missing closing apostrophe '");
 				return parser::UNCLOSED_QUOTE~;
@@ -509,8 +507,8 @@ fn Object*? Parser.literal_string(&self) => @pool()
 
 fn Char32? Parser.scan_unicode(&self)
 {
-	sz len = math::min(4, (int)(self.s.len - self.current));
-	Char32 codepoint = conv::utf8_to_char32(&self.s[self.current], &len)!;
+	sz len = math::min(4, (int)(self.input.len - self.pos));
+	Char32 codepoint = conv::utf8_to_char32(&self.input[self.pos], &len)!;
 	while (len--) self.advance()!;
 	return codepoint;
 }

@@ -106,10 +106,10 @@ fn Object*? Parser.number_or_datetime(&self) => @pool()
 fn bool valid_surround(Parser *p, char c, Accept is_valid = &ascii::is_digit) @local
 {
 	String str @noinit;
-	usz i, n;
+	sz i, n;
 
-	str = p.s;
-	i = p.current;
+	str = p.input;
+	i = p.pos;
 	n = str.len;
 
 	assert(str[i] == c);
@@ -201,10 +201,10 @@ fn void? Parser.parse_float(&self, Token *tok)
 			if (self.peek() == '.' && !valid_surround(self, self.peek())) return INVALID_UNDERSCORE~;
 			tok.s.append_char(self.advance()!);
 		case 'n':
-			if (self.match("nan")!) tok.s.append_string("nan");
+			if (self.accept_word("nan")) tok.s.append_string("nan");
 			return;
 		case 'i':
-			if (self.match("inf")!) tok.s.append_string("infinity");
+			if (self.accept_word("inf")) tok.s.append_string("infinity");
 			return;
 		default:
 			return;

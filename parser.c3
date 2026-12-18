@@ -45,13 +45,80 @@ faultdef DUPLICATED_KEY,
 	UNSIGNED_WITH_SIGN,
 	MULTIPLE_ERRORS;
 
+struct Cursor
+{
+	String input;
+	sz pos;
+	sz line, column;
+}
+
+fn void Cursor.init(&self, String input)
+{
+	*self = { .input = input, .pos = 0, .line = 1, .column = 1 };
+}
+
+fn bool Cursor.at_end(&self, sz offset = 0) => self.pos + offset >= self.input.len;
+
+
+fn char Cursor.peek_at(&self, sz offset) => self.at_end(offset) ? '\0' : self.input[self.pos + offset];
+fn char Cursor.peek(&self) @inline => self.peek_at(0);
+
+<*
+ @require !self.at_end() : "advance past end of input"
+*>
+fn char? Cursor.advance(&self)
+{
+	if (self.at_end()) return io::EOF~;
+	self.column++;
+	if (self.peek() == '\n')
+	{
+		self.line++;
+		self.column = 1;
+	}
+	return self.input[self.pos++];
+}
+
+fn bool Cursor.accept(&self, char c)
+{
+	if (self.peek() != c) return false;
+	(void)self.advance();
+	return true;
+}
+
+
+fn void? Cursor.expect(&self, char c, fault err)
+{
+	if (!self.accept(c)) return err~;
+}
+
+fn bool Cursor.accept_word(&self, String word)
+{
+	sz backup = self.pos;
+	foreach (c : word)
+	{
+		if (!self.accept(c))
+		{
+			self.pos = backup;
+			return false;
+		}
+	}
+	return true;
+}
+
+fn String Cursor.since(&self, sz start) @inline => self.input[start..self.pos-1];
+
+struct Location
+{
+	sz line;
+	sz column;
+}
+
+fn Location Cursor.location(&self) => { self.line, self.column };
+
 struct Parser
 {
-	String s;
+	inline Cursor cursor;
 	Allocator allocator;
-	usz start;
-	usz current;
-	usz line, column;
 	Object* current_table;
 	TableList explicit_tables;
 	TableList implicit_tables;
@@ -62,36 +129,11 @@ struct Parser
 
 fn Parser* Parser.init(&self, String s, Allocator allocator, bool verbose = true)
 {
-	*self = {.s = s, .allocator = allocator, .start = 0, .current = 0,
-		.line = 1, .column = 1, .current_table = null, .verbose = verbose};
+	*self = { .allocator = allocator, .verbose = verbose };
+	self.cursor.init(s);
 	return self;
 }
 
-fn char? Parser.advance(&self)
-{
-	if (self.at_end()) return io::EOF~;
-	if (self.peek() == '\n')
-	{
-		self.line++;
-		self.column = 1;
-	}
-	else
-	{
-		self.column++;
-	}
-	return self.s[self.current++];
-}
-
-fn char Parser.peek(&self)
-{
-	if (self.at_end()) return '\0';
-	return self.s[self.current];
-}
-
-fn bool Parser.at_end(&self)
-{
-	return self.current >= self.s.len;
-}
 
 fn void Parser.report_error(&self, String msg, bool full_report = false)
 {
@@ -99,18 +141,20 @@ fn void Parser.report_error(&self, String msg, bool full_report = false)
 
 	if (!self.verbose) return;
 
-	io::eprintfn("TOML ERROR -- Line %d, Col %d: %s", self.line, self.column, msg)!!;
+	Location loc = self.cursor.location();
+
+	io::eprintfn("TOML ERROR -- Line %d, Col %d: %s", loc.line, loc.column, msg)!!;
 
 	if (full_report)
 	{
-		start = (sz)(self.current - self.column + 1);
-		if (start < 0 || start >= self.s.len) return;
+		start = (sz)(self.cursor.pos - loc.column + 1);
+		if (start < 0 || start >= self.cursor.input.len) return;
 
-		end = self.s.len - 1;
-		if (try index = self.s[start .. ].index_of_char('\n')) end = start + index;
+		end = self.cursor.input.len - 1;
+		if (try index = self.cursor.input[start .. ].index_of_char('\n')) end = start + index;
 
-		io::eprintn(self.s[start .. end].trim_right());
-		if (self.column > 0) io::eprintfn("%*s^", self.column - 1, "");
+		io::eprintn(self.cursor.input[start .. end].trim_right());
+		if (loc.column > 0) io::eprintfn("%*s^", loc.column - 1, "");
 	}
 }
 
@@ -144,8 +188,6 @@ fn bool is_unquoted_key(char c)
 fn void? Parser.skip_ws(&self)
 {
 	while (is_ws(self.peek())) self.advance()!;
-
-	self.start = self.current;
 }
 
 // comment = comment-start-symbol *non-eol
@@ -154,7 +196,7 @@ fn void? Parser.skip_ws(&self)
 // non-ascii = 0x80 - D7FF/ 0xE000 - 10FFFF
 fn void? Parser.skip_comment(&self)
 {
-	if (!self.must('#')) return;
+	if (!self.accept('#')) return;
 
 	char c;
 	while (non_eol(c = self.peek()))
@@ -197,45 +239,15 @@ fn void? Parser.skip_ws_comment_newline(&self)
 	}
 }
 
-fn String Parser.text(&self)
-{
-	return self.s[self.start..self.current-1];
-}
-
-fn bool Parser.must(&self, char c)
-{
-	if (self.peek() != c) return false;
-
-	(void)self.advance();
-
-	return true;
-}
-
-fn bool? Parser.match(&self, String str)
-{
-	usz backup = self.current;
-
-	foreach (s : str)
-	{
-		if (!self.must(s))
-		{
-			self.current = backup;
-			return false;
-		}
-	}
-
-	return true;
-}
-
 fn Object*? Parser.boolean(&self)
 {
 	bool value;
 
-	if (self.match("true")!)
+	if (self.accept_word("true"))
 	{
 		value = true;
 	}
-	else if (self.match("false")!)
+	else if (self.accept_word("false"))
 	{
 		value = false;
 	}
@@ -255,7 +267,7 @@ fn Object*? Parser.boolean(&self)
 // inline-table-keyvals = keyval [ inline-table-sep inline-table-keyvals ]
 fn Object*? Parser.inline_table(&self)
 {
-	self.must('{');
+	self.accept('{');
 
 	self.skip_ws()!;
 
@@ -269,7 +281,7 @@ fn Object*? Parser.inline_table(&self)
 		// Read inline-table-sep
 		self.skip_ws()!;
 
-		if (self.must(','))
+		if (self.accept(','))
 		{
 			self.skip_ws()!;
 			switch (self.peek())
@@ -284,7 +296,7 @@ fn Object*? Parser.inline_table(&self)
 		break INLINE_TABLE;
 	}
 
-	if (!self.must('}'))
+	if (!self.accept('}'))
 	{
 		self.report_error("expected '}'");
 		return UNCLOSED_INLINE_TABLE~;
@@ -332,14 +344,14 @@ fn bool? Parser.key(&self, StringList *list)
 	{
 		self.skip_ws()!;
 
-		if (self.must('"'))
+		if (self.accept('"'))
 		{
 			// quoted-key: basic-string
 			s = self.basic_string()!;
 			list.push(s.s.copy(list.allocator));
 			s.free();
 		}
-		else if (self.must('\''))
+		else if (self.accept('\''))
 		{
 			// quoted-key: literal-string
 			s = self.literal_string()!;
@@ -348,19 +360,19 @@ fn bool? Parser.key(&self, StringList *list)
 		}
 		else
 		{
-			self.start = self.current;
+			sz start = self.pos;
 
 			// unquoted-key
 			while (is_unquoted_key(self.peek())) self.advance()!;
 
-			if (self.current <= self.start) return !list.is_empty();
+			if (self.pos <= start) return !list.is_empty();
 
-			list.push(self.text().copy(list.allocator));
+			list.push(self.since(start).copy(list.allocator));
 		}
 
 		self.skip_ws()!;
 
-		if (!self.must('.')) return !list.is_empty();
+		if (!self.accept('.')) return !list.is_empty();
 	}
 }
 
@@ -403,7 +415,7 @@ fn void? Parser.keyval(&self, Object *current_table) => @pool()
 
 	// consume ws '=' ws
 	self.skip_ws()!;
-	if (!self.must('='))
+	if (!self.accept('='))
 	{
 		self.report_error("expected '='");
 		return MISSING_KEYVAL_SEPARATOR~;
@@ -501,9 +513,9 @@ fn Object*? Parser.create_table(&self, StringList tables, Object *cur, bool arra
 // array-table-close = ws ']]' ws
 fn Object*? Parser.table(&self, Object *obj) => @pool()
 {
-	self.must('[');
+	self.accept('[');
 
-	bool array_of_table = self.must('[');
+	bool array_of_table = self.accept('[');
 
 	self.skip_ws()!;
 
@@ -557,12 +569,12 @@ fn Object*? Parser.table(&self, Object *obj) => @pool()
 
 	self.skip_ws()!;
 
-	if (!self.must(']')) {
+	if (!self.accept(']')) {
 		self.report_error("expected ']'; did you forget to add the closing bracket ']'?");
 		return UNCLOSED_STD_TABLE~;
 	}
 
-	if (array_of_table && !self.must(']')) {
+	if (array_of_table && !self.accept(']')) {
 		self.report_error("expected ']]'; did you forget to add an additonal ']'?");
 		return UNCLOSED_ARRAY_TABLE~;
 	}
@@ -629,7 +641,7 @@ fn Object*? Parser.toml(&self) => @pool()
 			}
 		}
 
-		if (self.must('\r'))
+		if (self.accept('\r'))
 		{
 			if (self.at_end() || self.peek() != '\n')
 			{
@@ -638,10 +650,10 @@ fn Object*? Parser.toml(&self) => @pool()
 			}
 		}
 
-		if (!self.must('\n'))
+		if (!self.accept('\n'))
 		{
 			if (self.at_end()) break LOOP;
-			io::printfn("remaining: %s", (String)self.s[self.current ..]);
+			io::printfn("remaining: %s", (String)self.input[self.pos ..]);
 			self.report_error("Missing Newline after an expression", true);
 			return MISSING_NEWLINE~;
 		}
