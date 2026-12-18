@@ -218,7 +218,9 @@ fn void? TomlParser.mlb_content(&self, DString *buf)
 				}
 
 				// Parse Unicode escape sequence into unicode codepoint
-				uint codepoint = (uint)string::tformat("0x%s", self.input[start:n]).to_int()!;
+				int? hex_value = string::tformat("0x%s", self.input[start:n]).to_int();
+				if (catch hex_value) return parser::INVALID_ESCAPE_UNICODE~;
+				uint codepoint = (uint)hex_value;
 
 				// Verify that it is a scalar Unicode codepoint
 				if (!is_scalar_unicode(codepoint)) return INVALID_UNICODE~;
@@ -329,7 +331,9 @@ fn Object*? TomlParser.basic_string(&self) => @pool()
 				}
 
 				// Parse Unicode escape sequence into unicode codepoint
-				uint codepoint = (uint)string::tformat("0x%s", self.input[start:n]).to_int()!;
+				int? hex_value = string::tformat("0x%s", self.input[start:n]).to_int();
+				if (catch hex_value) return parser::INVALID_ESCAPE_UNICODE~;
+				uint codepoint = (uint)hex_value;
 
 				// Verify that it is a scalar Unicode codepoint
 				if (!is_scalar_unicode(codepoint)) return INVALID_UNICODE~;

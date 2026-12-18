@@ -11,6 +11,7 @@ faultdef DUPLICATED_KEY,
 	DUPLICATED_TABLE,
 	INVALID_BOOLEAN,
 	INVALID_DATETIME,
+	INVALID_NUMBER,
 	INVALID_QUOTE,
 	INVALID_TERMINAL_QUOTES,
 	INVALID_ESCAPE_UNICODE,
@@ -611,6 +612,8 @@ fn void? TomlParser.expression(&self, Object *obj)
 fn Object*? TomlParser.toml(&self) => @pool()
 {
 	Object* root = object::new_obj(self.allocator);
+	defer catch root.free();
+
 	self.current_table = root;
 
 	self.explicit_tables.tinit();

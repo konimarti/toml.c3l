@@ -84,9 +84,13 @@ fn Object*? TomlParser.number_or_datetime(&self) => @pool()
 	switch (tok.type)
 	{
 		case INTEGER:
-			return object::new_int(self.allocator, str.to_int128()!);
+			int128? value = str.to_int128();
+			if (catch value) return INVALID_NUMBER~;
+			return object::new_int(self.allocator, value);
 		case FLOAT:
-			return object::new_float(self.allocator, str.to_double()!);
+			double? value = str.to_double();
+			if (catch value) return INVALID_NUMBER~;
+			return object::new_float(self.allocator, value);
 		case DATETIME:
 			if (try dt = toml::time::parse(str) && dt.valid_ranges())
 			{

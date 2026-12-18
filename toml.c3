@@ -141,7 +141,11 @@ fn Object*? TomlData.get(&self, String dotted_keys) @operator([]) => @pool()
 
 fn void TomlData.free(&self)
 {
-	if (self.table) self.table.free();
+	if (self.table)
+	{
+		self.table.free();
+		self.table = null;
+	}
 }
 
 fn TomlData? from_file(String filename, Allocator allocator = mem, TomlParseError *error = null)
