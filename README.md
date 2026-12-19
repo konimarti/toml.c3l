@@ -31,8 +31,10 @@ Read data directly from a file path:
 TomlData config = toml::from_file("test.toml")!;
 ```
 
-The `toml::from_*` functions accept two additional arguments: a memory
-allocator and a flag for error verbosity. The default allocator is `mem`.
+The `toml::from_*` functions accept two additional, optional arguments: a
+memory allocator (default `mem`) and an output pointer that receives a
+`TomlParseError` (code, line/column, and a bounded snippet) when parsing
+fails.
 
 To access a configuration value, use `TomlData.get` (or the `[]` operator) with
 dotted-key notation.
@@ -50,20 +52,18 @@ Both return a pointer of type `std::collections::Object*`.
 
 ### Error handling
 
-When parsing errors occur, detailed diagnostics are printed to `stderr`,
-including the line, column and error type:
+The library itself never prints anything; it stops parsing at the first
+error and returns a fault. Pass a `TomlParseError*` to any `toml::from_*`
+function to get the error's line, column and a bounded source snippet back.
+The `tomlv` CLI tool uses this to render a diagnostic:
 
 ```sh
 $ echo "\"a quoted key without a value\"" | build/tomlv
-TOML ERROR -- Line 1, Col 31: expected '='
-TOML ERROR -- Line 1, Col 31: parser::MISSING_KEYVAL_SEPARATOR
+  Line 1, Col 31:
 "a quoted key without a value"
                               ^
   Invalid TOML: parser::MISSING_KEYVAL_SEPARATOR
 ```
-
-Error messages can be silenced by setting the optional `verbose` to `false` in
-any of the `toml::from_*` functions.
 
 ### Decoding into Structs
 
