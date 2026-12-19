@@ -50,3 +50,34 @@ fn void test_invalid_utf8_fault() @test
 	check("a = \"\\uD800\"", toml::INVALID_UTF8);
 	check("a = \"\x01\"", toml::SYNTAX);
 }
+
+fn void test_escape_at_end_of_input() @test
+{
+	check("a = \"x\\", toml::SYNTAX);
+	check("a = \"\\", toml::SYNTAX);
+	check("a = \"\\u00", toml::SYNTAX);
+	check("a = \"\\U0000", toml::SYNTAX);
+	check("a = \"\"\"x\\", toml::SYNTAX);
+	check("a = \"\"\"x\\u00", toml::SYNTAX);
+}
+
+fn void test_every_string_prefix() @test
+{
+	String doc = "a = \"x\\ty\\u00e9\\U000003B4\"\nb = \"\"\"l1\\\n  l2\\u00e9\"\"\"\nc = 'lit'\n";
+	for (usz length = 0; length <= doc.len; length++)
+	{
+		TrackingAllocator tracker;
+		tracker.init(mem);
+		defer tracker.free();
+		TomlData? data = toml::from_string(doc[:length], &tracker);
+		if (catch err = data)
+		{
+			test::@check(err == toml::SYNTAX || err == toml::INVALID_UTF8, "prefix %d: %s", length, err);
+		}
+		else
+		{
+			data.free();
+		}
+		test::eq(tracker.allocation_count(), (sz)0);
+	}
+}

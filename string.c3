@@ -291,7 +291,7 @@ fn Object*? TomlParser.basic_string(&self) => @pool()
 		// escaped = escape escape-seq-char
 		if (self.accept(ESCAPE))
 		{
-			if (escape_seq_char(c))
+			if (escape_seq_char(self.peek()))
 			{
 				char u;
 				sz n, start;
