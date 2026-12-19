@@ -15,6 +15,7 @@ fn Object*? TomlParser.array(&self)
 	self.accept('[');
 
 	Object* arr = object::new_obj(self.allocator);
+	defer catch arr.free();
 	object::object_init_array_if_needed(arr);
 
 	while LOOP: (1)

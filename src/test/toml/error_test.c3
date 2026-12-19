@@ -3,14 +3,19 @@ module toml::error_test;
 import toml;
 import std::io;
 
-fn void check(String input, fault expected) @local => @pool()
+fn void check(String input, fault expected) @local
 {
+	TrackingAllocator tracker;
+	tracker.init(mem);
+	defer tracker.free();
+
 	TomlParseError error;
-	TomlData? data = toml::from_string(input, tmem, &error);
+	TomlData? data = toml::from_string(input, &tracker, &error);
 	if (catch err = data)
 	{
 		test::eq(err, expected);
 		test::eq(error.code, expected);
+		test::eq(tracker.allocation_count(), (sz)0);
 		return;
 	}
 	data.free();

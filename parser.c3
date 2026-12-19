@@ -227,6 +227,7 @@ fn Object*? TomlParser.inline_table(&self)
 	if (self.peek() == ',') return toml::SYNTAX~;
 
 	Object* table = object::new_obj(self.allocator);
+	defer catch table.free();
 	while INLINE_TABLE: (1)
 	{
 		self.keyval(table)!;
@@ -371,6 +372,7 @@ fn void? TomlParser.keyval(&self, Object *current_table) => @pool()
 
 	// parse value
 	Object* val = self.value()!;
+	defer catch val.free();
 
 	self.insert(current_table, key, val)!;
 }
