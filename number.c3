@@ -69,14 +69,14 @@ fn Object*? TomlParser.number_or_datetime(&self) => @pool()
 		{
 			if (str.len >= 3 && str[1] == '0' && ascii::is_digit(str[2]))
 			{
-				return INVALID_LEADING_ZERO~;
+				return toml::SYNTAX~;
 			}
 		}
 		else
 		{
 			if (str.len >= 2 && str[0] == '0' && ascii::is_digit(str[1]))
 			{
-				return INVALID_LEADING_ZERO~;
+				return toml::SYNTAX~;
 			}
 		}
 	}
@@ -85,20 +85,20 @@ fn Object*? TomlParser.number_or_datetime(&self) => @pool()
 	{
 		case INTEGER:
 			int128? value = str.to_int128();
-			if (catch value) return INVALID_NUMBER~;
+			if (catch value) return toml::SYNTAX~;
 			return object::new_int(self.allocator, value);
 		case FLOAT:
 			double? value = str.to_double();
-			if (catch value) return INVALID_NUMBER~;
+			if (catch value) return toml::SYNTAX~;
 			return object::new_float(self.allocator, value);
 		case DATETIME:
 			if (try dt = toml::time::parse(str) && dt.valid_ranges())
 			{
 				return object::new_string(self.allocator, str);
 			}
-			return INVALID_DATETIME~;
+			return toml::SYNTAX~;
 		default:
-			return parser::INVALID_TOKEN_TYPE~;
+			return toml::SYNTAX~;
 	}
 }
 
@@ -128,7 +128,7 @@ fn void? TomlParser.integer(&self, Token *tok)
 	switch (self.peek())
 	{
 		case '_':
-			if (!valid_surround(self, self.peek())) return INVALID_UNDERSCORE~;
+			if (!valid_surround(self, self.peek())) return toml::SYNTAX~;
 			self.advance()!;
 			self.integer(tok)!;
 		case '+':
@@ -136,15 +136,15 @@ fn void? TomlParser.integer(&self, Token *tok)
 			tok.s.append_char(self.advance()!);
 			self.integer(tok)!;
 		case 'x':
-			if (tok.has_sign) return UNSIGNED_WITH_SIGN~;
+			if (tok.has_sign) return toml::SYNTAX~;
 			tok.s.append_char(self.advance()!);
 			self.hex_int(tok.s)!;
 		case 'o':
-			if (tok.has_sign) return UNSIGNED_WITH_SIGN~;
+			if (tok.has_sign) return toml::SYNTAX~;
 			tok.s.append_char(self.advance()!);
 			self.oct_int(tok.s)!;
 		case 'b':
-			if (tok.has_sign) return UNSIGNED_WITH_SIGN~;
+			if (tok.has_sign) return toml::SYNTAX~;
 			tok.s.append_char(self.advance()!);
 			self.bin_int(tok.s)!;
 		case 'n':
@@ -194,7 +194,7 @@ fn void? TomlParser.parse_float(&self, Token *tok)
 	switch (self.peek())
 	{
 		case '_':
-			if (!valid_surround(self, self.peek())) return INVALID_UNDERSCORE~;
+			if (!valid_surround(self, self.peek())) return toml::SYNTAX~;
 			self.advance()!;
 		case '.':
 		case '+':
@@ -202,7 +202,7 @@ fn void? TomlParser.parse_float(&self, Token *tok)
 		case 'e':
 		case 'E':
 		case '0'..'9':
-			if (self.peek() == '.' && !valid_surround(self, self.peek())) return INVALID_UNDERSCORE~;
+			if (self.peek() == '.' && !valid_surround(self, self.peek())) return toml::SYNTAX~;
 			tok.s.append_char(self.advance()!);
 		case 'n':
 			if (self.accept_word("nan")) tok.s.append_string("nan");
@@ -252,7 +252,7 @@ fn void? TomlParser.parse_int(&self, DString s, Accept accept)
 			case accept(c):
 				s.append_char(self.advance()!);
 			case c == '_':
-				if (!valid_surround(self, c, accept)) return INVALID_UNDERSCORE~;
+				if (!valid_surround(self, c, accept)) return toml::SYNTAX~;
 				self.advance()!;
 			default:
 				break LOOP;

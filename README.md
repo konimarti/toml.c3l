@@ -55,6 +55,7 @@ Both return a pointer of type `std::collections::Object*`.
 The library itself never prints anything; it stops parsing at the first
 error and returns a fault. Pass a `TomlParseError*` to any `toml::from_*`
 function to get the error's line, column and a bounded source snippet back.
+The fault is `toml::SYNTAX`, `toml::DUPLICATE_KEY` or `toml::INVALID_UTF8`.
 The `tomlv` CLI tool uses this to render a diagnostic:
 
 ```sh
@@ -62,7 +63,7 @@ $ echo "\"a quoted key without a value\"" | build/tomlv
   Line 1, Col 31:
 "a quoted key without a value"
                               ^
-  Invalid TOML: parser::MISSING_KEYVAL_SEPARATOR
+  Invalid TOML: toml::SYNTAX
 ```
 
 ### Decoding into Structs

@@ -7,19 +7,6 @@ import toml::parser @public;
 
 faultdef INVALID_INPUT_FORMAT;
 
-<* Bytes of the offending line kept in TomlParseError.snippet. *>
-const TOML_ERROR_LEN = 80;
-
-struct TomlParseError
-{
-	fault code;
-	sz line;
-	sz column;
-	char[TOML_ERROR_LEN] snippet;
-	sz snippet_len;
-	sz caret_offset;
-}
-
 struct TomlData
 {
 	Allocator allocator;

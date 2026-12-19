@@ -58,7 +58,7 @@ fn Object*? TomlParser.string(&self)
 		}
 		else
 		{
-			return parser::INVALID_QUOTE~;
+			return toml::SYNTAX~;
 		}
 	}
 	else
@@ -77,7 +77,7 @@ fn Object*? TomlParser.string(&self)
 		}
 		else
 		{
-			return parser::INVALID_QUOTE~;
+			return toml::SYNTAX~;
 		}
 	}
 }
@@ -103,7 +103,7 @@ fn Object*? TomlParser.ml_basic_string(&self) => @pool()
 	else if (is_cr(self.peek()))
 	{
 		self.advance()!;
-		if (!is_lf(self.peek())) return INVALID_NEWLINE~;
+		if (!is_lf(self.peek())) return toml::SYNTAX~;
 		self.advance()!;
 	}
 
@@ -123,11 +123,11 @@ fn Object*? TomlParser.ml_basic_string(&self) => @pool()
 		switch
 		{
 			case len > 5:
-				return parser::INVALID_TERMINAL_QUOTES~;
+				return toml::SYNTAX~;
 			case len >= 3:
 				break LOOP;
 			default:
-				if (self.at_end()) return parser::UNCLOSED_MULTILINE~;
+				if (self.at_end()) return toml::SYNTAX~;
 		}
 	}
 
@@ -157,7 +157,7 @@ fn void? TomlParser.mlb_content(&self, DString *buf)
 		else if (is_unicode(c))
 		{
 			Char32 codepoint = self.scan_unicode()!;
-			if (!is_non_ascii(codepoint)) return INVALID_NON_ASCII~;
+			if (!is_non_ascii(codepoint)) return toml::INVALID_UTF8~;
 			buf.append_char32(codepoint);
 			continue;
 		}
@@ -171,7 +171,7 @@ fn void? TomlParser.mlb_content(&self, DString *buf)
 		else if (is_cr(c))
 		{
 			buf.append_char(self.advance()!);
-			if (!is_lf(self.peek())) return INVALID_NEWLINE~;
+			if (!is_lf(self.peek())) return toml::SYNTAX~;
 			buf.append_char(self.advance()!);
 			continue;
 		}
@@ -197,7 +197,7 @@ fn void? TomlParser.mlb_content(&self, DString *buf)
 					case 'r':  buf.append_char('\r');
 					case '"':  buf.append_char('"');
 					case '\\': buf.append_char(ESCAPE);
-					default: return INVALID_ESCAPE_SEQUENCE~;
+					default: return toml::SYNTAX~;
 				}
 				if (n == 0) continue;
 
@@ -211,17 +211,17 @@ fn void? TomlParser.mlb_content(&self, DString *buf)
 					}
 					else
 					{
-						return parser::INVALID_ESCAPE_UNICODE~;
+						return toml::SYNTAX~;
 					}
 				}
 
 				// Parse Unicode escape sequence into unicode codepoint
 				int? hex_value = string::tformat("0x%s", self.input[start:n]).to_int();
-				if (catch hex_value) return parser::INVALID_ESCAPE_UNICODE~;
+				if (catch hex_value) return toml::SYNTAX~;
 				uint codepoint = (uint)hex_value;
 
 				// Verify that it is a scalar Unicode codepoint
-				if (!is_scalar_unicode(codepoint)) return INVALID_UNICODE~;
+				if (!is_scalar_unicode(codepoint)) return toml::INVALID_UTF8~;
 
 				// Add codepoint to buffer
 				buf.append_char32(codepoint);
@@ -231,13 +231,13 @@ fn void? TomlParser.mlb_content(&self, DString *buf)
 				// non-escaped-terminal \ must be the last
 				// non-whitespace character
 				while (is_ws(self.peek())) self.advance()!;
-				if (!is_lf(self.peek()) && !is_cr(self.peek())) return INVALID_LINE_ENDING_BACKSLASH~;
+				if (!is_lf(self.peek()) && !is_cr(self.peek())) return toml::SYNTAX~;
 				while (is_ws(self.peek()) || is_lf(self.peek()) || is_cr(self.peek()))
 				{
 					if (is_cr(self.peek()))
 					{
 						self.advance()!;
-						if (!is_lf(self.peek())) return INVALID_NEWLINE~;
+						if (!is_lf(self.peek())) return toml::SYNTAX~;
 					}
 					self.advance()!;
 				}
@@ -248,7 +248,7 @@ fn void? TomlParser.mlb_content(&self, DString *buf)
 
 		if (c == '"') break LOOP;;
 
-		return INVALID_STRING~;
+		return toml::INVALID_UTF8~;
 	}
 }
 
@@ -283,7 +283,7 @@ fn Object*? TomlParser.basic_string(&self) => @pool()
 		if (is_unicode(c))
 		{
 			Char32 codepoint = self.scan_unicode()!;
-			if (!is_non_ascii(codepoint)) return INVALID_NON_ASCII~;
+			if (!is_non_ascii(codepoint)) return toml::INVALID_UTF8~;
 			buf.append_char32(codepoint);
 			continue;
 		}
@@ -308,7 +308,7 @@ fn Object*? TomlParser.basic_string(&self) => @pool()
 					case 'r':  buf.append_char('\r');
 					case '"':  buf.append_char('"');
 					case '\\': buf.append_char(ESCAPE);
-					default: return INVALID_ESCAPE_SEQUENCE~;
+					default: return toml::SYNTAX~;
 				}
 				if (n == 0) continue;
 
@@ -322,17 +322,17 @@ fn Object*? TomlParser.basic_string(&self) => @pool()
 					}
 					else
 					{
-						return parser::INVALID_ESCAPE_UNICODE~;
+						return toml::SYNTAX~;
 					}
 				}
 
 				// Parse Unicode escape sequence into unicode codepoint
 				int? hex_value = string::tformat("0x%s", self.input[start:n]).to_int();
-				if (catch hex_value) return parser::INVALID_ESCAPE_UNICODE~;
+				if (catch hex_value) return toml::SYNTAX~;
 				uint codepoint = (uint)hex_value;
 
 				// Verify that it is a scalar Unicode codepoint
-				if (!is_scalar_unicode(codepoint)) return INVALID_UNICODE~;
+				if (!is_scalar_unicode(codepoint)) return toml::INVALID_UTF8~;
 
 				// Add codepoint to buffer
 				buf.append_char32(codepoint);
@@ -341,13 +341,13 @@ fn Object*? TomlParser.basic_string(&self) => @pool()
 			}
 			else
 			{
-				return parser::INVALID_ESCAPE_SEQUENCE~;
+				return toml::SYNTAX~;
 			}
 		}
 
 		if (self.accept('"')) break LOOP;
 
-		return parser::UNCLOSED_QUOTE~;
+		return toml::SYNTAX~;
 	}
 
 	return object::new_string(self.allocator, buf.str_view());
@@ -372,7 +372,7 @@ fn Object*? TomlParser.ml_literal_string(&self) => @pool()
 	else if (is_cr(self.peek()))
 	{
 		self.advance()!;
-		if (!is_lf(self.peek())) return INVALID_NEWLINE~;
+		if (!is_lf(self.peek())) return toml::SYNTAX~;
 		self.advance()!;
 	}
 
@@ -392,18 +392,18 @@ fn Object*? TomlParser.ml_literal_string(&self) => @pool()
 		switch
 		{
 			case len > 5:
-				return parser::INVALID_TERMINAL_QUOTES~;
+				return toml::SYNTAX~;
 			case len >= 3:
 				break LOOP;
 			default:
-				if (self.at_end()) return parser::UNCLOSED_MULTILINE~;
+				if (self.at_end()) return toml::SYNTAX~;
 		}
 	}
 
 	// must have at least 3 chars (''') in smallest ml string
 	if (buf.len() < 3)
 	{
-		return parser::MULTILINE_STRING_TOO_SHORT~;
+		return toml::SYNTAX~;
 	}
 
 	return object::new_string(self.allocator, buf.str_view().strip_suffix(`'''`));
@@ -430,7 +430,7 @@ fn void? TomlParser.mll_content(&self, DString *buf)
 		else if (is_unicode(c))
 		{
 			Char32 codepoint = self.scan_unicode()!;
-			if (!is_non_ascii(codepoint)) return INVALID_NON_ASCII~;
+			if (!is_non_ascii(codepoint)) return toml::INVALID_UTF8~;
 			buf.append_char32(codepoint);
 			continue;
 		}
@@ -442,7 +442,7 @@ fn void? TomlParser.mll_content(&self, DString *buf)
 		else if (is_cr(c))
 		{
 			buf.append_char(self.advance()!);
-			if (!is_lf(self.peek())) return INVALID_NEWLINE~;
+			if (!is_lf(self.peek())) return toml::SYNTAX~;
 			buf.append_char(self.advance()!);
 			continue;
 		}
@@ -453,7 +453,7 @@ fn void? TomlParser.mll_content(&self, DString *buf)
 		}
 		else
 		{
-			return INVALID_LITERAL~;
+			return toml::INVALID_UTF8~;
 		}
 	}
 }
@@ -480,14 +480,14 @@ fn Object*? TomlParser.literal_string(&self) => @pool()
 		else if (is_unicode(c))
 		{
 			Char32 codepoint = self.scan_unicode()!;
-			if (!is_non_ascii(codepoint)) return INVALID_NON_ASCII~;
+			if (!is_non_ascii(codepoint)) return toml::INVALID_UTF8~;
 			buf.append_char32(codepoint);
 		}
 		else
 		{
 			if (!self.accept('\''))
 			{
-				return parser::UNCLOSED_QUOTE~;
+				return toml::SYNTAX~;
 			}
 			break LOOP;
 		}
@@ -499,7 +499,8 @@ fn Object*? TomlParser.literal_string(&self) => @pool()
 fn Char32? TomlParser.scan_unicode(&self)
 {
 	sz len = math::min(4, (int)(self.input.len - self.pos));
-	Char32 codepoint = conv::utf8_to_char32(&self.input[self.pos], &len)!;
+	Char32? codepoint = conv::utf8_to_char32(&self.input[self.pos], &len);
+	if (catch codepoint) return toml::INVALID_UTF8~;
 	while (len--) self.advance()!;
 	return codepoint;
 }

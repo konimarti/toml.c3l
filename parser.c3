@@ -8,41 +8,6 @@ import std::collections::list;
 alias StringList = List {String};
 alias TableList  = List {Object*};
 
-faultdef DUPLICATED_KEY,
-	DUPLICATED_TABLE,
-	INVALID_BOOLEAN,
-	INVALID_DATETIME,
-	INVALID_NUMBER,
-	INVALID_QUOTE,
-	INVALID_TERMINAL_QUOTES,
-	INVALID_ESCAPE_UNICODE,
-	INVALID_ESCAPE_SEQUENCE,
-	INVALID_TOKEN_TYPE,
-	INVALID_UNICODE,
-	INVALID_NON_ASCII,
-	INVALID_UNDERSCORE,
-	INVALID_LINE_ENDING_BACKSLASH,
-	INVALID_TABLE,
-	INVALID_ARRAY_TABLE,
-	INVALID_ARRAY,
-	INVALID_KEY,
-	INVALID_LEADING_ZERO,
-	INVALID_COMMA,
-	INVALID_LITERAL,
-	INVALID_STRING,
-	INVALID_NEWLINE,
-	UNCLOSED_INLINE_TABLE,
-	UNCLOSED_STD_TABLE,
-	UNCLOSED_ARRAY_TABLE,
-	UNCLOSED_QUOTE,
-	UNCLOSED_MULTILINE,
-	MISSING_KEYVAL_SEPARATOR,
-	MISSING_TABLE_NAME,
-	MISSING_NEWLINE,
-	MULTILINE_STRING_TOO_SHORT,
-	UNMUTABLE_INLINE_TABLES,
-	UNSIGNED_WITH_SIGN;
-
 struct TomlCursor
 {
 	String input;
@@ -194,7 +159,7 @@ fn void? TomlParser.skip_comment(&self)
 		if (is_unicode(c))
 		{
 			Char32 codepoint = self.scan_unicode()!;
-			if (!is_non_ascii(codepoint)) return INVALID_NON_ASCII~;
+			if (!is_non_ascii(codepoint)) return toml::INVALID_UTF8~;
 		}
 		// non-eol
 		else
@@ -220,7 +185,7 @@ fn void? TomlParser.skip_ws_comment_newline(&self)
 				self.advance()!;
 			case is_cr(c):
 				self.advance()!;
-				if (!is_lf(self.peek())) return INVALID_NEWLINE~;
+				if (!is_lf(self.peek())) return toml::SYNTAX~;
 				self.advance()!;
 			default:
 				break LOOP;
@@ -242,7 +207,7 @@ fn Object*? TomlParser.boolean(&self)
 	}
 	else
 	{
-		return INVALID_BOOLEAN~;
+		return toml::SYNTAX~;
 	}
 
 	return object::new_bool(value);
@@ -259,7 +224,7 @@ fn Object*? TomlParser.inline_table(&self)
 
 	self.skip_ws()!;
 
-	if (self.peek() == ',') return INVALID_COMMA~;
+	if (self.peek() == ',') return toml::SYNTAX~;
 
 	Object* table = object::new_obj(self.allocator);
 	while INLINE_TABLE: (1)
@@ -276,7 +241,7 @@ fn Object*? TomlParser.inline_table(&self)
 			{
 				case ',':
 				case '}':
-					return INVALID_COMMA~;
+					return toml::SYNTAX~;
 			}
 			continue;
 		}
@@ -286,7 +251,7 @@ fn Object*? TomlParser.inline_table(&self)
 
 	if (!self.accept('}'))
 	{
-		return UNCLOSED_INLINE_TABLE~;
+		return toml::SYNTAX~;
 	}
 
 	// Store inline table
@@ -369,19 +334,19 @@ fn void? TomlParser.insert(&self, Object *table, StringList k, Object* v)
 	Object* target = self.create_table(k, table, false, true)!;
 	if (!target.is_keyable())
 	{
-		return INVALID_KEY~;
+		return toml::SYNTAX~;
 	}
 	if (target.has_key(key))
 	{
-		return DUPLICATED_KEY~;
+		return toml::DUPLICATE_KEY~;
 	}
 	else if (self.inline_tables.contains(target))
 	{
-		return UNMUTABLE_INLINE_TABLES~;
+		return toml::DUPLICATE_KEY~;
 	}
 	else if (self.array_of_tables.contains(target))
 	{
-		return UNMUTABLE_INLINE_TABLES~;
+		return toml::DUPLICATE_KEY~;
 	}
 	target.set(key, v);
 }
@@ -400,7 +365,7 @@ fn void? TomlParser.keyval(&self, Object *current_table) => @pool()
 	self.skip_ws()!;
 	if (!self.accept('='))
 	{
-		return MISSING_KEYVAL_SEPARATOR~;
+		return toml::SYNTAX~;
 	}
 	self.skip_ws()!;
 
@@ -414,7 +379,7 @@ fn Object*? TomlParser.get_table(&self, StringList tables, Object *cur)
 {
 	foreach (table : tables)
 	{
-		if (!cur.is_keyable()) return INVALID_TABLE~;
+		if (!cur.is_keyable()) return toml::SYNTAX~;
 		cur = cur.get(table)!;
 	}
 	return cur;
@@ -432,13 +397,13 @@ fn Object*? TomlParser.create_table(&self, StringList tables, Object *cur, bool 
 			}
 			else
 			{
-				return INVALID_TABLE~;
+				return toml::SYNTAX~;
 			}
 		}
 
 		if (self.inline_tables.contains(cur))
 		{
-			return UNMUTABLE_INLINE_TABLES~;
+			return toml::DUPLICATE_KEY~;
 		}
 
 		cur = cur.get_or_create_obj(table);
@@ -452,7 +417,7 @@ fn Object*? TomlParser.create_table(&self, StringList tables, Object *cur, bool 
 
 			if (self.explicit_tables.contains(cur))
 			{
-				return INVALID_TABLE~;
+				return toml::SYNTAX~;
 			}
 		}
 	}
@@ -461,7 +426,7 @@ fn Object*? TomlParser.create_table(&self, StringList tables, Object *cur, bool 
 	{
 		if (!cur.is_indexable())
 		{
-			return INVALID_ARRAY_TABLE~;
+			return toml::SYNTAX~;
 		}
 
 		if (cur.get_len() == 0)
@@ -501,7 +466,7 @@ fn Object*? TomlParser.table(&self, Object *obj) => @pool()
 
 	if (!self.key(&key)!)
 	{
-		return MISSING_TABLE_NAME~;
+		return toml::SYNTAX~;
 	}
 
 	// Verfiy that table does not exist yet
@@ -511,29 +476,29 @@ fn Object*? TomlParser.table(&self, Object *obj) => @pool()
 		{
 			// Array table already exists and now check that it
 			// actually is an array (is_indexable())
-			if (!tab.is_array()) return INVALID_ARRAY_TABLE~;
+			if (!tab.is_array()) return toml::SYNTAX~;
 
 			// Array should be in the array_of_tables list
-			if (!self.array_of_tables.contains(tab)) return INVALID_ARRAY_TABLE~;
+			if (!self.array_of_tables.contains(tab)) return toml::SYNTAX~;
 		}
 		else
 		{
 			// Regular table already exists as an implicit table
 			if (self.implicit_tables.contains(tab))
 			{
-				return DUPLICATED_TABLE~;
+				return toml::DUPLICATE_KEY~;
 			}
 
 			// Cannot have two explicitly defined tables either
 			if (self.explicit_tables.contains(tab))
 			{
-				return DUPLICATED_TABLE~;
+				return toml::DUPLICATE_KEY~;
 			}
 
 			// Cannot conflict with an array of tables
 			if (self.array_of_tables.contains(tab))
 			{
-				return DUPLICATED_TABLE~;
+				return toml::DUPLICATE_KEY~;
 			}
 		}
 	}
@@ -544,12 +509,12 @@ fn Object*? TomlParser.table(&self, Object *obj) => @pool()
 
 	if (!self.accept(']'))
 	{
-		return UNCLOSED_STD_TABLE~;
+		return toml::SYNTAX~;
 	}
 
 	if (array_of_table && !self.accept(']'))
 	{
-		return UNCLOSED_ARRAY_TABLE~;
+		return toml::SYNTAX~;
 	}
 
 	if (!array_of_table) self.explicit_tables.push(cur);
@@ -607,14 +572,14 @@ fn Object*? TomlParser.toml(&self) => @pool()
 		{
 			if (self.at_end() || self.peek() != '\n')
 			{
-				return MISSING_NEWLINE~;
+				return toml::SYNTAX~;
 			}
 		}
 
 		if (!self.accept('\n'))
 		{
 			if (self.at_end()) break LOOP;
-			return MISSING_NEWLINE~;
+			return toml::SYNTAX~;
 		}
 	}
 	return root;
