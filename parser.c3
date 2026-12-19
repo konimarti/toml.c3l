@@ -21,12 +21,12 @@ faultdef DUPLICATED_KEY,
 	INVALID_UNICODE,
 	INVALID_NON_ASCII,
 	INVALID_UNDERSCORE,
- 	INVALID_LINE_ENDING_BACKSLASH,
+	INVALID_LINE_ENDING_BACKSLASH,
 	INVALID_TABLE,
 	INVALID_ARRAY_TABLE,
 	INVALID_ARRAY,
 	INVALID_KEY,
- 	INVALID_LEADING_ZERO,
+	INVALID_LEADING_ZERO,
 	INVALID_COMMA,
 	INVALID_LITERAL,
 	INVALID_STRING,
@@ -88,7 +88,7 @@ fn bool TomlCursor.accept_word(&self, String word)
 	return true;
 }
 
-fn String TomlCursor.since(&self, sz start) @inline => self.input[start..self.pos-1];
+fn String TomlCursor.since(&self, sz start) @inline => self.input[start..self.pos - 1];
 
 <* Bytes on each side of the error position kept in the snippet. *>
 const TOML_ERROR_WINDOW = toml::TOML_ERROR_LEN / 2;
@@ -274,9 +274,9 @@ fn Object*? TomlParser.inline_table(&self)
 			self.skip_ws()!;
 			switch (self.peek())
 			{
-			case ',':
-			case '}':
-				return INVALID_COMMA~;
+				case ',':
+				case '}':
+					return INVALID_COMMA~;
 			}
 			continue;
 		}
@@ -412,7 +412,7 @@ fn void? TomlParser.keyval(&self, Object *current_table) => @pool()
 
 fn Object*? TomlParser.get_table(&self, StringList tables, Object *cur)
 {
-	foreach(table : tables)
+	foreach (table : tables)
 	{
 		if (!cur.is_keyable()) return INVALID_TABLE~;
 		cur = cur.get(table)!;
@@ -422,19 +422,18 @@ fn Object*? TomlParser.get_table(&self, StringList tables, Object *cur)
 
 fn Object*? TomlParser.create_table(&self, StringList tables, Object *cur, bool array_of_table, bool save_implicit)
 {
-	foreach(table : tables)
+	foreach (table : tables)
 	{
 		if (!cur.is_keyable())
 		{
 			if (cur.is_array())
 			{
-				cur = cur.get_at(cur.get_len()-1);
+				cur = cur.get_at(cur.get_len() - 1);
 			}
 			else
 			{
 				return INVALID_TABLE~;
 			}
-
 		}
 
 		if (self.inline_tables.contains(cur))
@@ -446,7 +445,6 @@ fn Object*? TomlParser.create_table(&self, StringList tables, Object *cur, bool 
 
 		if (save_implicit)
 		{
-
 			if (!self.implicit_tables.contains(cur))
 			{
 				self.implicit_tables.push(cur);
@@ -456,12 +454,11 @@ fn Object*? TomlParser.create_table(&self, StringList tables, Object *cur, bool 
 			{
 				return INVALID_TABLE~;
 			}
-
 		}
 	}
 
-	if (array_of_table) {
-
+	if (array_of_table)
+	{
 		if (!cur.is_indexable())
 		{
 			return INVALID_ARRAY_TABLE~;
@@ -474,7 +471,7 @@ fn Object*? TomlParser.create_table(&self, StringList tables, Object *cur, bool 
 
 		cur.push_object(object::new_obj(self.allocator));
 
-		return cur.get_at(cur.get_len()-1);
+		return cur.get_at(cur.get_len() - 1);
 	}
 
 	return cur;
@@ -545,11 +542,13 @@ fn Object*? TomlParser.table(&self, Object *obj) => @pool()
 
 	self.skip_ws()!;
 
-	if (!self.accept(']')) {
+	if (!self.accept(']'))
+	{
 		return UNCLOSED_STD_TABLE~;
 	}
 
-	if (array_of_table && !self.accept(']')) {
+	if (array_of_table && !self.accept(']'))
+	{
 		return UNCLOSED_ARRAY_TABLE~;
 	}
 
@@ -596,7 +595,8 @@ fn Object*? TomlParser.toml(&self) => @pool()
 	self.array_of_tables.tinit();
 
 	int max_lines = int::max;
-	while LOOP: (max_lines--) {
+	while LOOP: (max_lines--)
+	{
 		if (catch err = self.expression(root))
 		{
 			if (err == io::EOF) break LOOP;

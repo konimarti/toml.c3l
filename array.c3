@@ -36,5 +36,4 @@ fn Object*? TomlParser.array(&self)
 	}
 
 	return arr;
-
 }

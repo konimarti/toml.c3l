@@ -263,4 +263,3 @@ fn void? TomlParser.parse_int(&self, DString s, Accept accept)
 fn void? TomlParser.hex_int(&self, DString s) => self.parse_int(s, &ascii::is_xdigit)!;
 fn void? TomlParser.oct_int(&self, DString s) => self.parse_int(s, &ascii::is_odigit)!;
 fn void? TomlParser.bin_int(&self, DString s) => self.parse_int(s, &ascii::is_bdigit)!;
-

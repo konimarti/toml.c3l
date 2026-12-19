@@ -8,7 +8,7 @@ const ESCAPE = '\\';
 
 fn bool escape_seq_char(char c) @inline
 {
-	switch(c)
+	switch (c)
 	{
 		case 0x22: // \
 		case 0x5C: // "
@@ -43,8 +43,8 @@ fn Object*? TomlParser.string(&self)
 	char quote = self.advance()!;
 
 	// second quote
-	if (self.accept(quote)) {
-
+	if (self.accept(quote))
+	{
 		// if no third quote is found, then return empty string.
 		if (!self.accept(quote)) return object::new_string(self.allocator, "");
 
@@ -60,7 +60,6 @@ fn Object*? TomlParser.string(&self)
 		{
 			return parser::INVALID_QUOTE~;
 		}
-
 	}
 	else
 	{
@@ -80,7 +79,6 @@ fn Object*? TomlParser.string(&self)
 		{
 			return parser::INVALID_QUOTE~;
 		}
-
 	}
 }
 
@@ -150,8 +148,8 @@ fn void? TomlParser.mlb_content(&self, DString *buf)
 		c = self.peek();
 
 		// mlb-unescaped = wschar / 0x21 / 0x23 - 0x5B / 0x5D - 0x7E
-		if (is_ws(c) || c == 0x21 || (c >= 0x23 && c <= 0x5B) || (c >= 0x5D && c <= 0x7E)) {
-
+		if (is_ws(c) || c == 0x21 || (c >= 0x23 && c <= 0x5B) || (c >= 0x5D && c <= 0x7E))
+		{
 			buf.append_char(self.advance()!);
 			continue;
 		}
@@ -227,7 +225,6 @@ fn void? TomlParser.mlb_content(&self, DString *buf)
 
 				// Add codepoint to buffer
 				buf.append_char32(codepoint);
-
 			}
 			else
 			{
@@ -244,7 +241,6 @@ fn void? TomlParser.mlb_content(&self, DString *buf)
 					}
 					self.advance()!;
 				}
-
 			}
 
 			continue;
@@ -451,7 +447,8 @@ fn void? TomlParser.mll_content(&self, DString *buf)
 			continue;
 		}
 
-		else if (c == '\'') {
+		else if (c == '\'')
+		{
 			break LOOP;;
 		}
 		else
