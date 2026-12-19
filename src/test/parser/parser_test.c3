@@ -1,6 +1,7 @@
 module toml::parser_test @test;
 
 import toml;
+import toml::parser @public;
 
 import std::io;
 import std::math;

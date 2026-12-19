@@ -40,7 +40,8 @@ fn int main(String[] args)
 
 	if (json)
 	{
-		io::printn(td);
+		TaggedJson json_doc = { .table = td.table };
+		io::printn(json_doc);
 	}
 	else
 	{
@@ -56,4 +57,3 @@ fn void print_diagnostic(TomlParseError error)
 	io::eprintn((String)error.snippet[:error.snippet_len]);
 	io::eprintfn("%*s^", error.caret_offset, "");
 }
-

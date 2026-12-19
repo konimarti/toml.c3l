@@ -1,4 +1,4 @@
-module toml::parser;
+module toml::parser @private;
 
 import std::core::ascii;
 import std::collections::object;

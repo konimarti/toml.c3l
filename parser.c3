@@ -1,6 +1,7 @@
-module toml::parser;
+module toml::parser @private;
 
 import std::io;
+import toml;
 import std::collections::object;
 import std::collections::list;
 
@@ -89,18 +90,8 @@ fn bool TomlCursor.accept_word(&self, String word)
 
 fn String TomlCursor.since(&self, sz start) @inline => self.input[start..self.pos-1];
 
-const TOML_ERROR_WINDOW @private = 40;
-const TOML_ERROR_LEN @private = 2 * TOML_ERROR_WINDOW;
-
-struct TomlParseError
-{
-	fault code;
-	sz line;
-	sz column;
-	char[TOML_ERROR_LEN] snippet;
-	sz snippet_len;
-	sz caret_offset;
-}
+<* Bytes on each side of the error position kept in the snippet. *>
+const TOML_ERROR_WINDOW = toml::TOML_ERROR_LEN / 2;
 
 struct TomlParser
 {
@@ -147,7 +138,7 @@ fn TomlParseError TomlParser.capture_error(&self, fault code)
 	if (self.pos + TOML_ERROR_WINDOW < line_end) display_end = self.pos + TOML_ERROR_WINDOW;
 
 	String slice = self.input[display_start..display_end].trim_right();
-	err.snippet_len = slice.len > TOML_ERROR_LEN ? TOML_ERROR_LEN : slice.len;
+	err.snippet_len = slice.len > toml::TOML_ERROR_LEN ? toml::TOML_ERROR_LEN : slice.len;
 	for (sz i = 0; i < err.snippet_len; i++)
 	{
 		err.snippet[i] = slice[i];

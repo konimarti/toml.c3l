@@ -1,4 +1,4 @@
-module toml::parser;
+module toml::parser @private;
 
 import std::io, std::math;
 import std::encoding::hex;
