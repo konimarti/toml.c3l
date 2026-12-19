@@ -52,7 +52,7 @@ fn int main(String[] args)
 
 fn void print_diagnostic(TomlParseError error)
 {
-	io::eprintfn("  Line %d, Col %d:", error.where.line, error.where.column);
+	io::eprintfn("  Line %d, Col %d:", error.line, error.column);
 	io::eprintn((String)error.snippet[:error.snippet_len]);
 	io::eprintfn("%*s^", error.caret_offset, "");
 }

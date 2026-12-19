@@ -46,12 +46,11 @@ struct TomlCursor
 {
 	String input;
 	sz pos;
-	sz line, column;
 }
 
 fn void TomlCursor.init(&self, String input)
 {
-	*self = { .input = input, .pos = 0, .line = 1, .column = 1 };
+	*self = { .input = input, .pos = 0 };
 }
 
 fn bool TomlCursor.at_end(&self, sz offset = 0) => self.pos + offset >= self.input.len;
@@ -66,12 +65,6 @@ fn char TomlCursor.peek(&self) @inline => self.peek_at(0);
 fn char? TomlCursor.advance(&self)
 {
 	if (self.at_end()) return io::EOF~;
-	self.column++;
-	if (self.peek() == '\n')
-	{
-		self.line++;
-		self.column = 1;
-	}
 	return self.input[self.pos++];
 }
 
@@ -89,30 +82,12 @@ fn void? TomlCursor.expect(&self, char c, fault err)
 
 fn bool TomlCursor.accept_word(&self, String word)
 {
-	sz backup = self.pos;
-	TomlLocation loc = self.location();
-	foreach (c : word)
-	{
-		if (!self.accept(c))
-		{
-			self.pos = backup;
-			self.line = loc.line;
-			self.column = loc.column;
-			return false;
-		}
-	}
+	if (!self.input[self.pos..].starts_with(word)) return false;
+	self.pos += word.len;
 	return true;
 }
 
 fn String TomlCursor.since(&self, sz start) @inline => self.input[start..self.pos-1];
-
-struct TomlLocation
-{
-	sz line;
-	sz column;
-}
-
-fn TomlLocation TomlCursor.location(&self) => { self.line, self.column };
 
 const TOML_ERROR_WINDOW @private = 40;
 const TOML_ERROR_LEN @private = 2 * TOML_ERROR_WINDOW;
@@ -120,7 +95,8 @@ const TOML_ERROR_LEN @private = 2 * TOML_ERROR_WINDOW;
 struct TomlParseError
 {
 	fault code;
-	TomlLocation where;
+	sz line;
+	sz column;
 	char[TOML_ERROR_LEN] snippet;
 	sz snippet_len;
 	sz caret_offset;
@@ -147,10 +123,17 @@ fn TomlParser* TomlParser.init(&self, String s, Allocator allocator, bool verbos
 
 fn TomlParseError TomlParser.capture_error(&self, fault code)
 {
-	TomlLocation where = self.location();
-	TomlParseError err = { .code = code, .where = where };
+	// Line and column are derived from pos only here, on the error path.
+	sz line = 1;
+	sz line_start = 0;
+	foreach (i, c : self.input[:self.pos])
+	{
+		if (c != '\n') continue;
+		line++;
+		line_start = i + 1;
+	}
+	TomlParseError err = { .code = code, .line = line, .column = self.pos - line_start + 1 };
 
-	sz line_start = self.pos - (where.column - 1);
 	sz line_end = self.input.len - 1;
 	if (try idx = self.input[line_start..].index_of_char('\n')) line_end = line_start + idx;
 
