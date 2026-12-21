@@ -69,6 +69,13 @@ fn void test_escape_at_end_of_input() @test
 	check("a = \"\"\"x\\u00", toml::SYNTAX);
 }
 
+fn void test_unicode_escape_out_of_range() @test
+{
+	check("a = \"\\U00110000\"", toml::INVALID_UTF8);
+	check("a = \"\\U80000000\"", toml::INVALID_UTF8);
+	check("a = \"\\UFFFFFFFF\"", toml::INVALID_UTF8);
+}
+
 fn void test_every_string_prefix() @test
 {
 	String doc = "a = \"x\\ty\\u00e9\\U000003B4\"\nb = \"\"\"l1\\\n  l2\\u00e9\"\"\"\nc = 'lit'\n";

@@ -10,15 +10,15 @@ fn bool escape_seq_char(char c) @inline
 {
 	switch (c)
 	{
-		case 0x22: // \
-		case 0x5C: // "
-		case 0x62: // b
-		case 0x66: // f
-		case 0x6E: // n
-		case 0x72: // r
-		case 0x74: // t
-		case 0x75: // u 4HEXDIG
-		case 0x55: // U 8HEXDIG
+		case '"':
+		case '\\':
+		case 'b':
+		case 'f':
+		case 'n':
+		case 'r':
+		case 't':
+		case 'u': // 4HEXDIG
+		case 'U': // 8HEXDIG
 			return true;
 		default:
 			return false;
@@ -182,49 +182,7 @@ fn void? TomlParser.mlb_content(&self, DString *buf)
 		{
 			if (escape_seq_char(self.peek()))
 			{
-				char u;
-				sz n, start;
-
-				u = self.advance();
-				switch (u)
-				{
-					case 0x75: n = 4; // \u
-					case 0x55: n = 8; // \U
-					case 'b':  buf.append_char('\b');
-					case 't':  buf.append_char('\t');
-					case 'n':  buf.append_char('\n');
-					case 'f':  buf.append_char('\f');
-					case 'r':  buf.append_char('\r');
-					case '"':  buf.append_char('"');
-					case '\\': buf.append_char(ESCAPE);
-					default: return toml::SYNTAX~;
-				}
-				if (n == 0) continue;
-
-				start = self.mark();
-				for (sz i = 0; i < n; i++)
-				{
-					if (self.peek().is_xdigit())
-					{
-						// buf.append_char(self.advance());
-						self.advance();
-					}
-					else
-					{
-						return toml::SYNTAX~;
-					}
-				}
-
-				// Parse Unicode escape sequence into unicode codepoint
-				int? hex_value = string::tformat("0x%s", self.since(start)).to_int();
-				if (catch hex_value) return toml::SYNTAX~;
-				uint codepoint = (uint)hex_value;
-
-				// Verify that it is a scalar Unicode codepoint
-				if (!is_scalar_unicode(codepoint)) return toml::INVALID_UTF8~;
-
-				// Add codepoint to buffer
-				buf.append_char32(codepoint);
+				self.escape(buf)!;
 			}
 			else
 			{
@@ -291,58 +249,8 @@ fn Object*? TomlParser.basic_string(&self) => @pool()
 		// escaped = escape escape-seq-char
 		if (self.accept(ESCAPE))
 		{
-			if (escape_seq_char(self.peek()))
-			{
-				char u;
-				sz n, start;
-
-				u = self.advance();
-				switch (u)
-				{
-					case 0x75: n = 4;
-					case 0x55: n = 8;
-					case 'b':  buf.append_char('\b');
-					case 't':  buf.append_char('\t');
-					case 'n':  buf.append_char('\n');
-					case 'f':  buf.append_char('\f');
-					case 'r':  buf.append_char('\r');
-					case '"':  buf.append_char('"');
-					case '\\': buf.append_char(ESCAPE);
-					default: return toml::SYNTAX~;
-				}
-				if (n == 0) continue;
-
-				// Unicode handling
-				start = self.mark();
-				for (sz i = 0; i < n; i++)
-				{
-					if (self.peek().is_xdigit())
-					{
-						self.advance();
-					}
-					else
-					{
-						return toml::SYNTAX~;
-					}
-				}
-
-				// Parse Unicode escape sequence into unicode codepoint
-				int? hex_value = string::tformat("0x%s", self.since(start)).to_int();
-				if (catch hex_value) return toml::SYNTAX~;
-				uint codepoint = (uint)hex_value;
-
-				// Verify that it is a scalar Unicode codepoint
-				if (!is_scalar_unicode(codepoint)) return toml::INVALID_UTF8~;
-
-				// Add codepoint to buffer
-				buf.append_char32(codepoint);
-
-				continue;
-			}
-			else
-			{
-				return toml::SYNTAX~;
-			}
+			self.escape(&buf)!;
+			continue;
 		}
 
 		if (self.accept('"')) break LOOP;
@@ -494,6 +402,40 @@ fn Object*? TomlParser.literal_string(&self) => @pool()
 	}
 
 	return object::new_string(self.allocator, buf.str_view());
+}
+
+// The backslash has been consumed.
+fn void? TomlParser.escape(&self, DString* buf)
+{
+	if (!escape_seq_char(self.peek())) return toml::SYNTAX~;
+
+	sz digits;
+	switch (self.advance())
+	{
+		case 'u': digits = 4;
+		case 'U': digits = 8;
+		case 'b': buf.append_char('\b');
+		case 't': buf.append_char('\t');
+		case 'n': buf.append_char('\n');
+		case 'f': buf.append_char('\f');
+		case 'r': buf.append_char('\r');
+		case '"': buf.append_char('"');
+		case '\\': buf.append_char(ESCAPE);
+		default: return toml::SYNTAX~;
+	}
+
+	uint codepoint;
+	for (sz i = 0; i < digits; i++)
+	{
+		char c = self.peek();
+		if (!c.is_xdigit()) return toml::SYNTAX~;
+		codepoint = (codepoint << 4) | c.from_hex();
+		self.advance();
+	}
+	if (digits == 0) return;
+
+	if (!is_scalar_unicode(codepoint)) return toml::INVALID_UTF8~;
+	buf.append_char32(codepoint);
 }
 
 fn Char32? TomlParser.scan_unicode(&self)
