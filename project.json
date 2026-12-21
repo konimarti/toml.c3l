@@ -2,7 +2,7 @@
 	"authors": [ "Koni Marti <koni.marti@gmail.com>" ],
 	"version": "0.5.0",
 	"output": "build",
-	"sources": [ "*", "src/test/**" ],
+	"sources": [ "./*", "src/test/**" ],
 	"targets": {
 		"tomlv": {
 			"type": "executable",
