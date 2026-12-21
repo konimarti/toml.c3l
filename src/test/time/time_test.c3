@@ -20,7 +20,7 @@ fn void test_parse_date_time() @test
 	assert(dt.year == 1996);
 	assert(dt.month.ordinal + 1 == 12);
 	assert(dt.day == 19);
-	assert(dt.hour == 8);
+	assert(dt.hour == 16);
 	assert(dt.min == 39);
 	assert(dt.sec == 57);
 }
@@ -150,4 +150,39 @@ fn void test_parse_trims() @test
 {
 	assert(@ok(time::parse(" 1979-05-27 \n")));
 	assert(@ok(time::parse("\t07:32:00\r\n")));
+}
+
+fn void check_instant(String text, int hour, int min, DateTime utc) @local
+{
+	DateTime dt = time::parse(text)!!.date_time()!!;
+	assert(dt.hour == hour && dt.min == min, "%s: got %d:%d", text, dt.hour, dt.min);
+	assert(dt.time == utc.time, "%s: wrong instant", text);
+}
+
+fn void test_offset_keeps_fields_and_instant() @test
+{
+	check_instant("1979-05-27T07:32:00-07:00", 7, 32, datetime::at(1979, MAY, 27, 14, 32, 0, 0));
+	check_instant("1979-05-27T07:32:00+05:30", 7, 32, datetime::at(1979, MAY, 27, 2, 2, 0, 0));
+	check_instant("1979-05-27T07:32:00Z", 7, 32, datetime::at(1979, MAY, 27, 7, 32, 0, 0));
+	check_instant("1979-05-27T07:32:00+14:00", 7, 32, datetime::at(1979, MAY, 26, 17, 32, 0, 0));
+	check_instant("1979-05-27T07:32:00-12:00", 7, 32, datetime::at(1979, MAY, 27, 19, 32, 0, 0));
+}
+
+fn void test_offset_out_of_range_faults() @test
+{
+	String[3] inputs = { "1979-05-27T07:32:00+23:00", "1979-05-27T07:32:00-12:30", "1979-05-27T07:32:00+14:01" };
+	foreach (text : inputs)
+	{
+		test::@check(@catch(time::parse(text)!!.date_time()) == types::VALUE_OUT_OF_RANGE, "%s", text);
+	}
+}
+
+fn void test_local_forms_unchanged() @test
+{
+	DateTime local = time::parse("1979-05-27T07:32:00")!!.date_time()!!;
+	assert(local.hour == 7 && local.min == 32 && local.time == datetime::at(1979, MAY, 27, 7, 32, 0, 0).time);
+	DateTime date = time::parse("1979-05-27")!!.date_time()!!;
+	assert(date.hour == 0 && date.day == 27);
+	DateTime clock = time::parse("07:32:00")!!.date_time()!!;
+	assert(clock.hour == 7 && clock.min == 32);
 }

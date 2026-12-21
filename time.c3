@@ -94,6 +94,7 @@ fn bool TomlDateTime.valid_ranges(&self)
 	return true;
 }
 
+<* Fields stay as written; for an offset date-time `time` is the UTC instant. Faults with VALUE_OUT_OF_RANGE for an offset outside -12:00..+14:00, the range of `DateTime`. *>
 fn DateTime? TomlDateTime.date_time(&self)
 {
 	DateTime dt;
@@ -115,7 +116,9 @@ fn DateTime? TomlDateTime.date_time(&self)
 
 	if (self.kind == OFFSET_DATE_TIME)
 	{
-		dt = dt.to_gmt_offset(self.offset_sign * self.offset_seconds()).date_time;
+		int gmt_offset = self.offset_sign * self.offset_seconds();
+		if (gmt_offset < -12 * 3600 || gmt_offset > 14 * 3600) return types::VALUE_OUT_OF_RANGE~;
+		dt = dt.with_gmt_offset(gmt_offset).date_time;
 	}
 
 	return dt;
