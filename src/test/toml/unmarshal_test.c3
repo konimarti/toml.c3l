@@ -3,6 +3,7 @@ module toml::unmarshal_test;
 import toml;
 
 import std::io;
+import std::encoding;
 import std::math;
 import std::collections::object;
 
@@ -33,12 +34,14 @@ const TOML_DOC = `
 	role = "backend"
 `;
 
-struct Server {
+struct Server
+{
 	String ip;
 	String role;
 }
 
-struct Servers {
+struct Servers
+{
 	Server alpha;
 	Server beta;
 }
@@ -59,7 +62,7 @@ struct Database
 {
 	int items;
 	bool enabled;
-	Object*[3] ports;
+	int[] ports;
 	Targets temp_targets;
 }
 
@@ -71,12 +74,15 @@ struct TomlDoc
 	Servers servers;
 }
 
-fn void test_decode_toml_doc() @test => @assert_leak(true)
+fn void test_unmarshal_toml_doc() @test
 {
-	TomlData data = toml::from_string(TOML_DOC, mem)!!;
-	defer data.free();
+	TrackingAllocator tracker;
+	tracker.init(mem);
+	defer tracker.free();
 
-	TomlDoc t = toml::decode{TomlDoc}(data)!!;
+	Object* data = toml::parse(&tracker, TOML_DOC)!!;
+	TomlDoc t = object::unmarshal{TomlDoc}(&tracker, data)!!;
+	data.free();
 
 	assert(t.title == "TOML Example");
 	assert(t.owner.name == "Tom Preston-Werner");
@@ -84,9 +90,7 @@ fn void test_decode_toml_doc() @test => @assert_leak(true)
 
 	assert(t.database.items == 3);
 	assert(t.database.enabled == true);
-	assert(t.database.ports[0].is_int() && t.database.ports[0].i == 8000);
-	assert(t.database.ports[1].is_int() && t.database.ports[1].i == 8001);
-	assert(t.database.ports[2].is_int() && t.database.ports[2].i == 8002);
+	assert(t.database.ports == (int[]){ 8000, 8001, 8002 });
 
 	assert(math::abs(t.database.temp_targets.cpu - 79.5) < math::FLOAT_EPSILON);
 	assert(math::abs(t.database.temp_targets._case - 72.0) < math::FLOAT_EPSILON);
@@ -96,4 +100,39 @@ fn void test_decode_toml_doc() @test => @assert_leak(true)
 
 	assert(t.servers.beta.ip == "10.0.0.2");
 	assert(t.servers.beta.role == "backend");
+
+	object::recursively_free{TomlDoc}(&tracker, &t);
+	test::eq(tracker.allocation_count(), (sz)0);
+}
+
+struct Tags
+{
+	String[] names;
+}
+
+fn void test_unmarshal_string_array() @test
+{
+	TrackingAllocator tracker;
+	tracker.init(mem);
+	defer tracker.free();
+
+	Object* data = toml::parse(&tracker, "names = [\"a\", \"b\"]")!!;
+	Tags tags = object::unmarshal{Tags}(&tracker, data)!!;
+	data.free();
+	assert(tags.names.len == 2);
+	assert(tags.names[1] == "b");
+	object::recursively_free{Tags}(&tracker, &tags);
+	test::eq(tracker.allocation_count(), (sz)0);
+}
+
+fn void test_unmarshal_type_mismatch() @test
+{
+	TrackingAllocator tracker;
+	tracker.init(mem);
+	defer tracker.free();
+
+	Object* data = toml::parse(&tracker, "names = 1")!!;
+	test::@check(@catch(object::unmarshal{Tags}(&tracker, data)) == encoding::MALFORMED_DATA);
+	data.free();
+	test::eq(tracker.allocation_count(), (sz)0);
 }

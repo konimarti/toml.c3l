@@ -1,4 +1,3 @@
-// c3c compile-run . example/toml-unmarshal.c3
 module tomltest;
 import std::io, toml, std::collections;
 
@@ -29,10 +28,11 @@ fn void main()
 	items = 5
 	fresh = true`;
 
-	TomlData toml = toml::from_string(s)!!;
+	Object* toml = toml::parse(mem, s)!!;
 	defer toml.free();
 
-	TomlConfig my_config = toml::decode{TomlConfig}(toml)!!;
+	TomlConfig my_config = object::unmarshal{TomlConfig}(mem, toml)!!;
+	defer object::recursively_free{TomlConfig}(mem, &my_config);
 
 	io::printn(my_config);
 }

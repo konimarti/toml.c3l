@@ -2,6 +2,7 @@ module tomlv;
 
 import std::io;
 import toml;
+import std::collections::object;
 
 const String USAGE = `
 usage: tomlv [-h] [-j]
@@ -29,7 +30,7 @@ fn int main(String[] args)
 	}
 
 	TomlParseError error;
-	TomlData? td = toml::from_stream(io::stdin(), mem, &error);
+	Object*? td = toml::load(mem, io::stdin(), &error);
 	if (catch err = td)
 	{
 		print_diagnostic(error);
@@ -40,7 +41,7 @@ fn int main(String[] args)
 
 	if (json)
 	{
-		TaggedJson json_doc = { .table = td.table };
+		TaggedJson json_doc = { .table = td };
 		io::printn(json_doc);
 	}
 	else

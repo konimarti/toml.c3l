@@ -3,9 +3,10 @@
 A [TOML v1.0.0](https://toml.io/en/v1.0.0) parser and validator for the [C3
 programming language](http://c3-lang.org).
 
-* Implements the full TOML v1.0.0 specification.
-* Decodes TOML data into structs ([example below](#parse-toml-and-decode-to-struct)).
-* Fully passes the official [toml-test suite](https://github.com/toml-lang/toml-test/).
+* Stdlib-compatible API: `toml::parse`, `tparse`, `load` and `tload` work like
+  their `std::encoding::json` counterparts and return a `std::collections::object::Object*` tree.
+* Unmarshals into structs with `object::unmarshal` ([example below](#decoding-into-structs)).
+* Passes [toml-test](https://github.com/toml-lang/toml-test/) v2.2.0 (valid and invalid decoder tests); datetimes are returned as strings.
 * Includes a command-line TOML validator tool `tomlv` for syntax checking.
 
 Requires [c3c](https://github.com/c3lang/c3c) v0.8.5 or newer. Use an earlier
@@ -13,48 +14,38 @@ release of this library for older compiler versions.
 
 ### Usage
 
-TOML configuration files can be parsed from a `String`, an `InStream` (e.g.
-`File`), or directly from a file path.
+TOML is parsed from a `String` or an `InStream` (e.g. `File`) into an
+`Object*`; free it with `Object.free`.
 
-Read data from `String s`:
-```
-TomlData config = toml::from_string(s)!;
-```
-
-Read data from `InStream in`:
-```
-TomlData config = toml::from_stream(in)!;
+```c3
+Object* config = toml::parse(mem, s)!;          // from a String
+Object* config = toml::load(mem, in)!;          // from an InStream
+Object* config = toml::tparse(s)!;              // on tmem
+Object* config = toml::tload(in)!;              // on tmem
 ```
 
-Read data directly from a file path:
+A file is read with `file::open` and `toml::load`:
+
+```c3
+File f = file::open("test.toml", "rb")!;
+defer (void)f.close();
+Object* config = toml::load(mem, &f)!;
+defer config.free();
 ```
-TomlData config = toml::from_file("test.toml")!;
-```
 
-The `toml::from_*` functions accept two additional, optional arguments: a
-memory allocator (default `mem`) and an output pointer that receives a
-`TomlParseError` (code, line/column, and a bounded snippet) when parsing
-fails.
+All four take an optional `TomlParseError*` that receives the error code,
+line, column and a bounded snippet when parsing fails.
 
-To access a configuration value, use `TomlData.get` (or the `[]` operator) with
-dotted-key notation.
-
-For example, given:
-```cpp
-[fruit]
-color = 0x3AA832
-```
-you can read the hex value with:
-`config.get("fruit.color");`
-or: `config["fruit.color"];`
-
-Both return a pointer of type `std::collections::Object*`.
+`toml::get(config, "fruit.color")` looks a value up with dotted keys and
+returns an `Object*`. It faults with `NOT_FOUND` if a key is missing or a
+part of the path is not a table. For keys that contain a dot, chain
+`Object.get`: `config.get("a")!.get("b.c")!`.
 
 ### Error handling
 
 The library itself never prints anything; it stops parsing at the first
-error and returns a fault. Pass a `TomlParseError*` to any `toml::from_*`
-function to get the error's line, column and a bounded source snippet back.
+error and returns a fault. Pass a `TomlParseError*` to `parse` or `load`
+to get the error's line, column and a bounded source snippet back.
 The fault is `toml::SYNTAX`, `toml::DUPLICATE_KEY` or `toml::INVALID_UTF8`.
 The `tomlv` CLI tool uses this to render a diagnostic:
 
@@ -68,16 +59,19 @@ $ echo "\"a quoted key without a value\"" | build/tomlv
 
 ### Decoding into Structs
 
-Parsed TOML data can be directly decoded into a user-defined struct `MyStruct`using
-`toml::decode{MyStruct}`:
+Use `object::unmarshal` from `std::collections::object`:
 
 ```c3
-TomlData toml = toml::from_string(s)!!;
-MyConfig my_config = toml::decode{MyConfig}(toml)!!;
+Object* root = toml::parse(mem, s)!!;
+defer root.free();
+MyConfig my_config = object::unmarshal{MyConfig}(mem, root)!!;
 ```
 
-Decoding into arrays is currently only implemented for fixed-sized arrays of
-type `Object*`.
+* Fields match by member name.
+* A type mismatch gives `encoding::MALFORMED_DATA`.
+* Integers are cast to the field type without a range check.
+* `String` and slice fields (`String[]`, `int[]`) are allocated with the given
+  allocator; free them with `object::recursively_free{MyConfig}(mem, &my_config)`.
 
 For a more detailed example, see below.
 
@@ -118,25 +112,24 @@ toml-test test -toml=1.0 -decoder="build/tomlv -j"
 ```c3
 module app;
 
-import std::io, toml;
+import std::io, std::collections::object, toml;
 
 fn void main() => @pool()
-{	
-    String s = `
-    # toml comment
-    title = "TOML example"
-    [database]
-    ports = [8000, 8001, 8002]`;
+{
+	String s = `
+	# toml comment
+	title = "TOML example"
+	[database]
+	ports = [8000, 8001, 8002]`;
 
-    TomlData cfg = toml::from_string(s, tmem)!!;
+	Object* cfg = toml::tparse(s)!!;
 
-	io::printfn("title: %s", cfg.get("title")!!);
-	io::printfn("ports: %s", cfg.get("database.ports")!!);
+	io::printfn("title: %s", toml::get(cfg, "title")!!);
+	io::printfn("ports: %s", toml::get(cfg, "database.ports")!!);
 }
 // Output:
 // title: "TOML example"
 // ports: [8000,8001,8002]
-
 ```
 
 #### Parse TOML and decode to struct
@@ -144,7 +137,7 @@ fn void main() => @pool()
 ```c3
 module tomltest;
 
-import std::io, toml;
+import std::io, std::collections::object, toml;
 
 struct Fruit
 {
@@ -171,10 +164,11 @@ fn void main()
 	price = 1.32
 	fresh = true`;
 
-	TomlData toml = toml::from_string(s)!!;
-	defer toml.free();
+	Object* root = toml::parse(mem, s)!!;
+	defer root.free();
 
-	TomlConfig my_config = toml::decode{TomlConfig}(toml);
+	TomlConfig my_config = object::unmarshal{TomlConfig}(mem, root)!!;
+	defer object::recursively_free{TomlConfig}(mem, &my_config);
 
 	io::printn(my_config);
 }

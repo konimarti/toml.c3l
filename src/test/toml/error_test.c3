@@ -2,6 +2,7 @@ module toml::error_test;
 
 import toml;
 import std::io;
+import std::collections::object;
 
 fn void check(String input, fault expected) @local
 {
@@ -10,7 +11,7 @@ fn void check(String input, fault expected) @local
 	defer tracker.free();
 
 	TomlParseError error;
-	TomlData? data = toml::from_string(input, &tracker, &error);
+	Object*? data = toml::parse(&tracker, input, &error);
 	if (catch err = data)
 	{
 		test::eq(err, expected);
@@ -96,7 +97,7 @@ fn void test_every_string_prefix() @test
 		TrackingAllocator tracker;
 		tracker.init(mem);
 		defer tracker.free();
-		TomlData? data = toml::from_string(doc[:length], &tracker);
+		Object*? data = toml::parse(&tracker, doc[:length]);
 		if (catch err = data)
 		{
 			test::@check(err == toml::SYNTAX || err == toml::INVALID_UTF8, "prefix %d: %s", length, err);

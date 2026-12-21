@@ -1,13 +1,14 @@
 module toml::table_test;
 
 import toml;
+import std::collections::object;
 
 fn void check_table(String input, fault expected) @local
 {
 	TrackingAllocator tracker;
 	tracker.init(mem);
 	defer tracker.free();
-	TomlData? data = toml::from_string(input, &tracker);
+	Object*? data = toml::parse(&tracker, input);
 	if (catch err = data)
 	{
 		test::@check(err == expected, "%s: got %s", input, err);
@@ -25,7 +26,7 @@ fn void check_valid(String input) @local
 	TrackingAllocator tracker;
 	tracker.init(mem);
 	defer tracker.free();
-	TomlData? data = toml::from_string(input, &tracker);
+	Object*? data = toml::parse(&tracker, input);
 	if (catch err = data)
 	{
 		test::@check(false, "%s: got %s", input, err);
@@ -61,14 +62,14 @@ fn void test_path_through_a_non_table() @test
 
 fn void test_get_through_a_non_table() @test
 {
-	TomlData data = toml::from_string("a = 1\nb = [1, 2]\nc = \"s\"\n[t]\nd = {e = 1}\n", mem)!!;
+	Object* data = toml::parse(mem, "a = 1\nb = [1, 2]\nc = \"s\"\n[t]\nd = {e = 1}\n")!!;
 	defer data.free();
-	test::@check(@catch(data.get("a.x")) == NOT_FOUND);
-	test::@check(@catch(data.get("b.x")) == NOT_FOUND);
-	test::@check(@catch(data.get("c.x.y")) == NOT_FOUND);
-	test::@check(@catch(data.get("t.d.e.x")) == NOT_FOUND);
-	test::@check(@catch(data.get("t.missing")) == NOT_FOUND);
-	test::@check(@ok(data.get("t.d.e")));
+	test::@check(@catch(toml::get(data, "a.x")) == NOT_FOUND);
+	test::@check(@catch(toml::get(data, "b.x")) == NOT_FOUND);
+	test::@check(@catch(toml::get(data, "c.x.y")) == NOT_FOUND);
+	test::@check(@catch(toml::get(data, "t.d.e.x")) == NOT_FOUND);
+	test::@check(@catch(toml::get(data, "t.missing")) == NOT_FOUND);
+	test::@check(@ok(toml::get(data, "t.d.e")));
 }
 
 fn void test_header_rules() @test

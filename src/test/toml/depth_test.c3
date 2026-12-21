@@ -1,6 +1,7 @@
 module toml::depth_test;
 
 import toml;
+import std::collections::object;
 
 const int LIMIT = 100;
 
@@ -32,7 +33,7 @@ fn void check_depth(String input, bool allowed) @local
 	tracker.init(mem);
 	defer tracker.free();
 	TomlParseError error;
-	TomlData? data = toml::from_string(input, &tracker, &error);
+	Object*? data = toml::parse(&tracker, input, &error);
 	if (catch err = data)
 	{
 		test::@check(!allowed, "depth within the limit faulted: %s", err);

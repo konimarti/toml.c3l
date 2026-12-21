@@ -5,83 +5,58 @@ import std::collections::object @public;
 
 import toml::parser @public;
 
-faultdef INVALID_INPUT_FORMAT;
-
-struct TomlData
+<*
+ Parse a TOML document into a dynamic tree. Free it with `Object.free`.
+ @param allocator : "The allocator for the tree"
+ @param error : "Receives the position of the first error"
+*>
+fn Object*? parse(Allocator allocator, String s, TomlParseError* error = null)
 {
-	Allocator allocator;
-	Object* table;
+	TomlParser p;
+	p.init(s, allocator);
+	Object*? root = p.toml();
+	if (catch err = root)
+	{
+		if (error != null) *error = p.capture_error(err);
+		return err~;
+	}
+	return root;
 }
 
-fn Object*? TomlData.get(&self, String dotted_keys) @operator([]) => @pool()
+<*
+ Parse a TOML document into a tree on `tmem`.
+*>
+fn Object*? tparse(String s, TomlParseError* error = null) => parse(tmem, s, error);
+
+<*
+ Read an InStream fully and parse it. The read buffer is freed before returning.
+*>
+fn Object*? load(Allocator allocator, InStream s, TomlParseError* error = null)
+{
+	ByteWriter writer;
+	writer.init(allocator);
+	defer (void)writer.destroy();
+	io::copy_to(s, &writer)!;
+	return parse(allocator, writer.str_view(), error);
+}
+
+<*
+ Read an InStream fully and parse it into a tree on `tmem`.
+*>
+fn Object*? tload(InStream s, TomlParseError* error = null) => load(tmem, s, error);
+
+<*
+ Look up a value by dotted keys, e.g. `fruit.color`.
+ @return? NOT_FOUND
+*>
+fn Object*? get(Object* root, String dotted_keys) => @pool()
 {
 	String[] keys = dotted_keys.tsplit(".", 0);
-	Object* value = self.table;
+	Object* value = root;
 	foreach (key : keys)
 	{
 		if (!value.is_keyable()) return NOT_FOUND~;
 		value = value.get(key)!;
 	}
 	return value;
-}
-
-fn void TomlData.free(&self)
-{
-	if (self.table)
-	{
-		self.table.free();
-		self.table = null;
-	}
-}
-
-fn TomlData? from_file(String filename, Allocator allocator = mem, TomlParseError *error = null)
-{
-	File f = file::open(filename, "r")!;
-	defer (void)f.close();
-	return from_stream(&f, allocator, error)!;
-}
-
-fn TomlData? from_stream(InStream reader, Allocator allocator = mem, TomlParseError *error = null) => @pool()
-{
-	ByteWriter writer;
-	io::copy_to(reader, writer.tinit())!;
-	return from_string(writer.str_view(), allocator, error);
-}
-
-fn TomlData? from_string(String s, Allocator allocator = mem, TomlParseError *error = null)
-{
-	TomlParser p;
-	p.init(s, allocator);
-	Object*? table = p.toml();
-	if (catch err = table)
-	{
-		if (error != null) *error = p.capture_error(err);
-		return err~;
-	}
-	return {
-		.table     = table,
-		.allocator = allocator
-	};
-}
-
-macro TomlData? parse(input, Allocator allocator = mem, TomlParseError *error = null)
-{
-	$switch $Typeof(input):
-		$case InStream:
-			return from_stream(input, allocator, error);
-		$case DString:
-			return from_string(input.str_view(), allocator, error);
-		$case String:
-			return from_string(input, allocator, error);
-		$case char[]:
-			return from_string((String)input[..], allocator, error);
-		$default:
-			return INVALID_INPUT_FORMAT~;
-	$endswitch
-}
-macro TomlData? tparse(input, TomlParseError *error = null) => load(input, tmem, error);
-
-fn Type? decode(TomlData toml_data) <Type>
-{
-	return toml_decode_to_type(Type, toml_data.table);
 }

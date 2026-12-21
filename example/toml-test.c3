@@ -1,6 +1,7 @@
 module tomltest;
 
 import std::io, toml;
+import std::collections::object;
 
 fn void main() => @pool()
 {
@@ -10,8 +11,8 @@ fn void main() => @pool()
 	[database]
 	ports = [8000, 8001, 8002]`;
 
-	TomlData cfg = toml::from_string(s, tmem)!!;
+	Object* cfg = toml::tparse(s)!!;
 
-	io::printfn("title: %s", cfg.get("title")!!);
-	io::printfn("ports: %s", cfg.get("database.ports")!!);
+	io::printfn("title: %s", toml::get(cfg, "title")!!);
+	io::printfn("ports: %s", toml::get(cfg, "database.ports")!!);
 }

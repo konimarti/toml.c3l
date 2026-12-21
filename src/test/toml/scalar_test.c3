@@ -7,12 +7,12 @@ import std::collections::object;
 
 const fault[*] PUBLIC_FAULTS = { toml::SYNTAX, toml::DUPLICATE_KEY, toml::INVALID_UTF8 };
 
-fn Object* value_of(TomlData* data, String key) @local => data.table.get(key)!!;
+fn Object* value_of(Object* data, String key) @local => data.get(key)!!;
 
-fn TomlData parse_ok(String input, Allocator allocator) @local
+fn Object* parse_ok(String input, Allocator allocator) @local
 {
 	TomlParseError error;
-	TomlData? data = toml::from_string(input, allocator, &error);
+	Object*? data = toml::parse(allocator, input, &error);
 	if (catch err = data) test::@check(false, "%s: line %d column %d: %s", input, error.line, error.column, err);
 	return data!!;
 }
@@ -23,7 +23,7 @@ fn void check_syntax(String input) @local
 	tracker.init(mem);
 	defer tracker.free();
 	TomlParseError error;
-	TomlData? data = toml::from_string(input, &tracker, &error);
+	Object*? data = toml::parse(&tracker, input, &error);
 	if (catch err = data)
 	{
 		test::@check(err == toml::SYNTAX, "%s: got %s", input, err);
@@ -39,18 +39,18 @@ fn void test_bare_values() @test
 	TrackingAllocator tracker;
 	tracker.init(mem);
 	defer tracker.free();
-	TomlData data = parse_ok(
+	Object* data = parse_ok(
 		"t = true\nf = false\ni = -17\nh = 0xDEAD_beef\no = 0o755\nb = 0b1101\nfl = 6.626e-34\nu = 224_617.445_991\nz = +inf\n",
 		&tracker);
-	test::eq(value_of(&data, "t").b, true);
-	test::eq(value_of(&data, "f").b, false);
-	test::eq((long)value_of(&data, "i").i, -17L);
-	test::eq((long)value_of(&data, "h").i, 0xDEADBEEFL);
-	test::eq((long)value_of(&data, "o").i, 493L);
-	test::eq((long)value_of(&data, "b").i, 13L);
-	test::eq((double)value_of(&data, "fl").f, 6.626e-34);
-	test::eq((double)value_of(&data, "u").f, 224617.445991);
-	test::@check(math::is_inf((double)value_of(&data, "z").f));
+	test::eq(value_of(data, "t").b, true);
+	test::eq(value_of(data, "f").b, false);
+	test::eq((long)value_of(data, "i").i, -17L);
+	test::eq((long)value_of(data, "h").i, 0xDEADBEEFL);
+	test::eq((long)value_of(data, "o").i, 493L);
+	test::eq((long)value_of(data, "b").i, 13L);
+	test::eq((double)value_of(data, "fl").f, 6.626e-34);
+	test::eq((double)value_of(data, "u").f, 224617.445991);
+	test::@check(math::is_inf((double)value_of(data, "z").f));
 	data.free();
 	test::eq(tracker.allocation_count(), (sz)0);
 }
@@ -60,17 +60,17 @@ fn void test_date_time_text() @test
 	TrackingAllocator tracker;
 	tracker.init(mem);
 	defer tracker.free();
-	TomlData data = parse_ok(
+	Object* data = parse_ok(
 		"a = 1979-05-27 \nb = 1979-05-27 07:32:00 # c\nc = [1979-05-27 , 07:32:00\t, 1979-05-27T07:32:00Z ]\n"
 		"d = {e = 1979-05-27 }\n",
 		&tracker);
-	test::eq(value_of(&data, "a").s, (String)"1979-05-27");
-	test::eq(value_of(&data, "b").s, (String)"1979-05-27 07:32:00");
-	Object* c = value_of(&data, "c");
+	test::eq(value_of(data, "a").s, (String)"1979-05-27");
+	test::eq(value_of(data, "b").s, (String)"1979-05-27 07:32:00");
+	Object* c = value_of(data, "c");
 	test::eq(c.get_string_at(0)!!, (String)"1979-05-27");
 	test::eq(c.get_string_at(1)!!, (String)"07:32:00");
 	test::eq(c.get_string_at(2)!!, (String)"1979-05-27T07:32:00Z");
-	test::eq(value_of(&data, "d").get_string("e")!!, (String)"1979-05-27");
+	test::eq(value_of(data, "d").get_string("e")!!, (String)"1979-05-27");
 	data.free();
 	test::eq(tracker.allocation_count(), (sz)0);
 }
@@ -130,8 +130,8 @@ fn void test_long_float_parses() @test
 	TrackingAllocator tracker;
 	tracker.init(mem);
 	defer tracker.free();
-	TomlData data = parse_ok((String)doc, &tracker);
-	test::@check(math::abs((double)value_of(&data, "a").f - 1.0 / 9) < 1e-12);
+	Object* data = parse_ok((String)doc, &tracker);
+	test::@check(math::abs((double)value_of(data, "a").f - 1.0 / 9) < 1e-12);
 	data.free();
 
 	char[] separated = mem::new_array(char, 6 + 2_000_000);
@@ -144,7 +144,7 @@ fn void test_long_float_parses() @test
 	}
 	separated[^1] = '1';
 	data = parse_ok((String)separated, &tracker);
-	test::@check(math::abs((double)value_of(&data, "a").f - 1.0 / 9) < 1e-12);
+	test::@check(math::abs((double)value_of(data, "a").f - 1.0 / 9) < 1e-12);
 	data.free();
 	test::eq(tracker.allocation_count(), (sz)0);
 }
@@ -163,8 +163,8 @@ fn void test_float_with_separators() @test
 	TrackingAllocator tracker;
 	tracker.init(mem);
 	defer tracker.free();
-	TomlData data = parse_ok((String)doc, &tracker);
-	test::@check(math::abs((double)value_of(&data, "a").f - 1.0 / 9) < 1e-12);
+	Object* data = parse_ok((String)doc, &tracker);
+	test::@check(math::abs((double)value_of(data, "a").f - 1.0 / 9) < 1e-12);
 	data.free();
 	test::eq(tracker.allocation_count(), (sz)0);
 }
@@ -176,7 +176,7 @@ fn void test_fault_column() @test
 	foreach (i, input : inputs)
 	{
 		TomlParseError error;
-		TomlData? data = toml::from_string(input, mem, &error);
+		Object*? data = toml::parse(mem, input, &error);
 		test::@check(@catch(data) == toml::SYNTAX);
 		test::eq(error.line, (sz)1);
 		test::eq(error.column, columns[i]);
@@ -194,7 +194,7 @@ fn void test_every_prefix() @test
 		TrackingAllocator tracker;
 		tracker.init(mem);
 		defer tracker.free();
-		TomlData? data = toml::from_string(ALL_FORMS[:length], &tracker);
+		Object*? data = toml::parse(&tracker, ALL_FORMS[:length]);
 		if (catch err = data)
 		{
 			bool known = false;
@@ -214,12 +214,12 @@ fn void test_integer_limits() @test
 	TrackingAllocator tracker;
 	tracker.init(mem);
 	defer tracker.free();
-	TomlData data = parse_ok(
+	Object* data = parse_ok(
 		"max = 9223372036854775807\nmin = -9223372036854775808\nhex = 0x7fffffffffffffff\nzero = -0\n", &tracker);
-	test::eq((long)value_of(&data, "max").i, long::max);
-	test::eq((long)value_of(&data, "min").i, long::min);
-	test::eq((long)value_of(&data, "hex").i, long::max);
-	test::eq((long)value_of(&data, "zero").i, 0L);
+	test::eq((long)value_of(data, "max").i, long::max);
+	test::eq((long)value_of(data, "min").i, long::min);
+	test::eq((long)value_of(data, "hex").i, long::max);
+	test::eq((long)value_of(data, "zero").i, 0L);
 	data.free();
 	test::eq(tracker.allocation_count(), (sz)0);
 }
