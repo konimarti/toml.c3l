@@ -59,6 +59,18 @@ fn void test_invalid_utf8_fault() @test
 	check("a = \"\x01\"", toml::SYNTAX);
 }
 
+fn void test_lone_continuation_byte() @test
+{
+	char[] in_comment = { '#', ' ', 0x80, '\n' };
+	char[] in_trailing_comment = { 'a', ' ', '=', ' ', '1', ' ', '#', 0xBF };
+	char[] in_basic = { 'a', ' ', '=', ' ', '"', 0x80, '"' };
+	char[] in_literal = { 'a', ' ', '=', ' ', '\'', 0xBF, '\'' };
+	check((String)in_comment, toml::INVALID_UTF8);
+	check((String)in_trailing_comment, toml::INVALID_UTF8);
+	check((String)in_basic, toml::INVALID_UTF8);
+	check((String)in_literal, toml::INVALID_UTF8);
+}
+
 fn void test_escape_at_end_of_input() @test
 {
 	check("a = \"x\\", toml::SYNTAX);

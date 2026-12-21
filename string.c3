@@ -154,10 +154,9 @@ fn void? TomlParser.mlb_content(&self, DString *buf)
 			continue;
 		}
 		// mlb-unescaped = non-ascii
-		else if (is_unicode(c))
+		else if (non_ascii(c))
 		{
 			Char32 codepoint = self.scan_unicode()!;
-			if (!is_non_ascii(codepoint)) return toml::INVALID_UTF8~;
 			buf.append_char32(codepoint);
 			continue;
 		}
@@ -238,10 +237,9 @@ fn Object*? TomlParser.basic_string(&self) => @pool()
 		}
 
 		// basic-unescaped = non-ascii
-		if (is_unicode(c))
+		if (non_ascii(c))
 		{
 			Char32 codepoint = self.scan_unicode()!;
-			if (!is_non_ascii(codepoint)) return toml::INVALID_UTF8~;
 			buf.append_char32(codepoint);
 			continue;
 		}
@@ -335,10 +333,9 @@ fn void? TomlParser.mll_content(&self, DString *buf)
 			buf.append_char(self.advance());
 			continue;
 		}
-		else if (is_unicode(c))
+		else if (non_ascii(c))
 		{
 			Char32 codepoint = self.scan_unicode()!;
-			if (!is_non_ascii(codepoint)) return toml::INVALID_UTF8~;
 			buf.append_char32(codepoint);
 			continue;
 		}
@@ -385,10 +382,9 @@ fn Object*? TomlParser.literal_string(&self) => @pool()
 		{
 			buf.append_char(self.advance());
 		}
-		else if (is_unicode(c))
+		else if (non_ascii(c))
 		{
 			Char32 codepoint = self.scan_unicode()!;
-			if (!is_non_ascii(codepoint)) return toml::INVALID_UTF8~;
 			buf.append_char32(codepoint);
 		}
 		else
@@ -449,20 +445,6 @@ fn Char32? TomlParser.scan_unicode(&self)
 }
 
 <*
- Check if top two bits are set.
-
- With 0xc0 (b11_00_00_00) we check if it is a starting byte for a multi-byte utf8 sequence
- 0b10_ would be continuation byte
- 0b0*_ is a regular ASCII
-*>
-fn bool is_unicode(char c) @inline => (c & 0xc0) == 0xc0;
-
-<*
  scalar-unicode = 0x0000-D7FF / 0xE000-10FFFF
 *>
 fn bool is_scalar_unicode(Char32 u) @inline => u <= 0xD7FF || (u >= 0xE000 && u <= 0x10FFFF);
-
-<*
- non-ascii = 0x80-D7FF / 0xE000-10FFFF
-*>
-fn bool is_non_ascii(Char32 u) @inline => u >= 0x80 && is_scalar_unicode(u);

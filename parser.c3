@@ -146,8 +146,7 @@ fn bool is_lf(char c) => c == 0x0A;
 // if CR, then a LF must follow!
 fn bool is_cr(char c) => c == 0x0D;
 
-// incomplete implementation of non_ascii; you still not to verify that the
-// actual codepoint is a scalar unicode
+// Lead or continuation byte; scan_unicode validates the whole sequence.
 fn bool non_ascii(char c) => (c >= 0x80);
 
 // Note that the specs says that 0x7f should be allowed as non-eol; but the
@@ -179,10 +178,9 @@ fn void? TomlParser.skip_comment(&self)
 	while (non_eol(c = self.peek()))
 	{
 		// non-ascii
-		if (is_unicode(c))
+		if (non_ascii(c))
 		{
-			Char32 codepoint = self.scan_unicode()!;
-			if (!is_non_ascii(codepoint)) return toml::INVALID_UTF8~;
+			self.scan_unicode()!;
 		}
 		// non-eol
 		else
