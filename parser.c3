@@ -3,9 +3,11 @@ module toml::parser @private;
 import toml;
 import std::collections::object;
 import std::collections::list;
+import std::collections::map;
 
 alias StringList = List {String};
-alias TableList  = List {Object*};
+// keyed by table address; a fault ends the parse, so no entry is read after its table is freed
+alias TableStates = HashMap {uptr, TableState};
 
 struct TomlCursor
 {
@@ -100,16 +102,31 @@ fn TomlParseError TomlCursor.capture_error(&self, fault code)
 
 const int MAX_NESTING = 100;
 
+bitstruct TableState : char
+{
+	bool header;
+	bool dotted;
+	bool inline_table;
+	bool array_table;
+}
+
 struct TomlParser
 {
 	inline TomlCursor cursor;
 	Allocator allocator;
 	Object* current_table;
-	TableList explicit_tables;
-	TableList implicit_tables;
-	TableList inline_tables;
-	TableList array_of_tables;
+	TableStates tables;
 	int depth;
+}
+
+fn TableState TomlParser.state_of(&self, Object* table)
+{
+	return self.tables.get((uptr)table) ?? {};
+}
+
+fn void TomlParser.add_state(&self, Object* table, TableState state)
+{
+	*self.tables.get_or_create_ref((uptr)table) |= state;
 }
 
 fn TomlParser* TomlParser.init(&self, String s, Allocator allocator)
@@ -242,7 +259,7 @@ fn Object*? TomlParser.inline_table(&self)
 	}
 
 	// Store inline table
-	self.inline_tables.push(table);
+	self.add_state(table, { .inline_table = true });
 
 	return table;
 }
@@ -349,11 +366,11 @@ fn void? TomlParser.insert(&self, Object *table, StringList k, Object* v)
 	{
 		return toml::DUPLICATE_KEY~;
 	}
-	else if (self.inline_tables.contains(target))
+	else if (self.state_of(target).inline_table)
 	{
 		return toml::DUPLICATE_KEY~;
 	}
-	else if (self.array_of_tables.contains(target))
+	else if (self.state_of(target).array_table)
 	{
 		return toml::DUPLICATE_KEY~;
 	}
@@ -411,7 +428,7 @@ fn Object*? TomlParser.create_table(&self, StringList tables, Object *cur, bool 
 			}
 		}
 
-		if (self.inline_tables.contains(cur))
+		if (self.state_of(cur).inline_table)
 		{
 			return toml::DUPLICATE_KEY~;
 		}
@@ -420,12 +437,9 @@ fn Object*? TomlParser.create_table(&self, StringList tables, Object *cur, bool 
 
 		if (save_implicit)
 		{
-			if (!self.implicit_tables.contains(cur))
-			{
-				self.implicit_tables.push(cur);
-			}
+			self.add_state(cur, { .dotted = true });
 
-			if (self.explicit_tables.contains(cur))
+			if (self.state_of(cur).header)
 			{
 				return toml::SYNTAX~;
 			}
@@ -441,7 +455,7 @@ fn Object*? TomlParser.create_table(&self, StringList tables, Object *cur, bool 
 
 		if (cur.get_len() == 0)
 		{
-			self.array_of_tables.push(cur);
+			self.add_state(cur, { .array_table = true });
 		}
 
 		cur.push_object(object::new_obj(self.allocator));
@@ -488,25 +502,25 @@ fn Object*? TomlParser.table(&self, Object *obj) => @pool()
 			// actually is an array (is_indexable())
 			if (!tab.is_array()) return toml::SYNTAX~;
 
-			// Array should be in the array_of_tables list
-			if (!self.array_of_tables.contains(tab)) return toml::SYNTAX~;
+			// An existing array must be an array of tables
+			if (!self.state_of(tab).array_table) return toml::SYNTAX~;
 		}
 		else
 		{
-			// Regular table already exists as an implicit table
-			if (self.implicit_tables.contains(tab))
+			// Already defined by dotted keys
+			if (self.state_of(tab).dotted)
 			{
 				return toml::DUPLICATE_KEY~;
 			}
 
 			// Cannot have two explicitly defined tables either
-			if (self.explicit_tables.contains(tab))
+			if (self.state_of(tab).header)
 			{
 				return toml::DUPLICATE_KEY~;
 			}
 
 			// Cannot conflict with an array of tables
-			if (self.array_of_tables.contains(tab))
+			if (self.state_of(tab).array_table)
 			{
 				return toml::DUPLICATE_KEY~;
 			}
@@ -527,7 +541,7 @@ fn Object*? TomlParser.table(&self, Object *obj) => @pool()
 		return toml::SYNTAX~;
 	}
 
-	if (!array_of_table) self.explicit_tables.push(cur);
+	if (!array_of_table) self.add_state(cur, { .header = true });
 
 	return cur;
 }
@@ -564,10 +578,7 @@ fn Object*? TomlParser.toml(&self) => @pool()
 
 	self.current_table = root;
 
-	self.explicit_tables.tinit();
-	self.implicit_tables.tinit();
-	self.inline_tables.tinit();
-	self.array_of_tables.tinit();
+	self.tables.tinit();
 
 	int max_lines = int::max;
 	while LOOP: (max_lines--)
