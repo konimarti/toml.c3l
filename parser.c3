@@ -313,7 +313,7 @@ fn bool? TomlParser.key(&self, StringList *list)
 			while (is_unquoted_key(self.peek())) self.advance();
 
 			String key = self.since(key_start);
-			if (key.len == 0) return !list.is_empty();
+			if (key.len == 0) return list.is_empty() ? false : toml::SYNTAX~;
 
 			list.push(key.copy(list.allocator));
 		}
@@ -388,7 +388,7 @@ fn Object*? TomlParser.create_table(&self, StringList tables, Object *cur, bool 
 	{
 		if (!cur.is_keyable())
 		{
-			if (cur.is_array())
+			if (cur.is_array() && cur.get_len() > 0)
 			{
 				cur = cur.get_at(cur.get_len() - 1);
 			}

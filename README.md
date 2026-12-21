@@ -106,9 +106,9 @@ directory.
 To verify correctness, use the official TOML test suite:
 
 ```sh
-go install github.com/toml-lang/toml-test/cmd/toml-test@v1.6.0
+go install github.com/toml-lang/toml-test/cmd/toml-test@v2.2.0
 c3c build tomlv
-toml-test -- build/tomlv -j
+toml-test test -toml=1.0 -decoder="build/tomlv -j"
 ```
 
 ### Examples
