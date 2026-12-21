@@ -34,6 +34,14 @@ fn void test_syntax_fault() @test
 	check("a = 9223372036854775808999999999999999999999999999", toml::SYNTAX);
 }
 
+fn void test_impossible_date_time() @test
+{
+	check("a = 1979-04-31", toml::SYNTAX);
+	check("a = 1979-02-29", toml::SYNTAX);
+	check("a = 1979-05-27T07:32:00+24:00", toml::SYNTAX);
+	check("a = 1979-05-27T07:32:00-23:60", toml::SYNTAX);
+}
+
 fn void test_duplicate_key_fault() @test
 {
 	check("a = 1\na = 2", toml::DUPLICATE_KEY);

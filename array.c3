@@ -30,8 +30,8 @@ fn Object*? TomlParser.array(&self)
 
 		switch (self.peek())
 		{
-			case ',': self.advance()!; continue;
-			case ']': self.advance()!; break LOOP;
+			case ',': self.advance(); continue;
+			case ']': self.advance(); break LOOP;
 			default: return toml::SYNTAX~;
 		}
 	}

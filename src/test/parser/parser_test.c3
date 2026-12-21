@@ -35,7 +35,7 @@ const TOML_DOC = `
 
 fn void test_parser_toml_doc() @test
 {
-	toml::parser::TomlParser scan;
+	TomlParser scan;
 	scan.init(TOML_DOC, tmem);
 	Object* obj = scan.toml()!!;
 	//io::printn(obj);
@@ -127,17 +127,17 @@ fn void parser_value_string() @test
 
 	foreach (i, t : tests)
 	{
-		toml::parser::TomlParser p;
+		TomlParser p;
 		String s = p.init(t.input, tmem).string()!!.s;
 		assert(s == t.want,
 			"test %d [%s]: got: %s, but want: %s",
-				i+1, t.name, s, t.want);
+				i + 1, t.name, s, t.want);
 	}
 }
 
 fn void parser_array_tables() @test
 {
-	toml::parser::TomlParser p;
+	TomlParser p;
 	p.init(`
 		[[product]]
 		widget.color = "green"
@@ -158,7 +158,7 @@ fn void parser_array_tables() @test
 
 fn void parser_inline_tables() @test
 {
-	toml::parser::TomlParser p;
+	TomlParser p;
 	p.init(
 	`widget = { color = "green", price = 3.14, vendors = ["abc", "def"]}`,
 		tmem,
@@ -240,16 +240,16 @@ fn void parser_value_integer() @test
 
 	foreach (i, t : tests)
 	{
-		toml::parser::TomlParser p;
+		TomlParser p;
 		p.init(t.input, tmem);
-		Object *integer = p.number_or_datetime()!!;
+		Object *integer = p.bare_value()!!;
 		assert(integer.is_int(),
 			"test %d [%s]: object value is not an integer",
-				i+1, t.name);
+				i + 1, t.name);
 		int value = (int)integer.i;
 		assert(value == t.want,
 			"test %d [%s]: got: %d, but want: %d",
-				i+1, t.name, value, t.want);
+				i + 1, t.name, value, t.want);
 	}
 }
 
@@ -322,21 +322,21 @@ fn void parser_value_float() @test
 
 	foreach (i, t : tests)
 	{
-		toml::parser::TomlParser p;
+		TomlParser p;
 		p.init(t.input, tmem);
-		Object *real = p.number_or_datetime()!!;
+		Object *real = p.bare_value()!!;
 		assert(real.is_float(),
-			"test %d [%s]: object value is not a double", i+1, t.name);
+			"test %d [%s]: object value is not a double", i + 1, t.name);
 		double value = (double)real.f;
 		if (math::is_nan(t.want))
 		{
 			assert(math::is_nan(value),
-				"test %d [%s]: value is not a nan", i+1, t.name);
+				"test %d [%s]: value is not a nan", i + 1, t.name);
 		}
 		else
 		{
 			assert(equals(value, t.want),
-				"test %d [%s]: got: %g, but want: %g", i+1, t.name, value, t.want);
+				"test %d [%s]: got: %g, but want: %g", i + 1, t.name, value, t.want);
 		}
 	}
 }
@@ -526,7 +526,7 @@ fn void parser_toml_test_invalid() @test => @pool()
 
 	foreach (t : invalid_tests)
 	{
-		toml::parser::TomlParser p;
+		TomlParser p;
 		p.init(t.input, tmem);
 		assert(!@ok(p.toml()), "unittest '%s' should fail.", t.name);
 	}
@@ -547,7 +547,7 @@ fn void parser_toml_test_valid() @test => @pool()
 
 	foreach (t : valid_tests)
 	{
-		toml::parser::TomlParser p;
+		TomlParser p;
 		p.init(t.input, tmem);
 		assert(@ok(p.toml()), "unittest '%s' should pass.", t.name);
 	}

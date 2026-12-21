@@ -1,6 +1,5 @@
 module toml::parser @private;
 
-import std::io;
 import toml;
 import std::collections::object;
 import std::collections::list;
@@ -28,58 +27,44 @@ fn char TomlCursor.peek(&self) @inline => self.peek_at(0);
 <*
  @require !self.at_end() : "advance past end of input"
 *>
-fn char? TomlCursor.advance(&self)
+fn char TomlCursor.advance(&self)
 {
-	if (self.at_end()) return io::EOF~;
 	return self.input[self.pos++];
 }
 
 fn bool TomlCursor.accept(&self, char c)
 {
 	if (self.peek() != c) return false;
-	(void)self.advance();
+	self.advance();
 	return true;
 }
 
-fn void? TomlCursor.expect(&self, char c, fault err)
+fn void? TomlCursor.expect(&self, char c)
 {
-	if (!self.accept(c)) return err~;
+	if (!self.accept(c)) return toml::SYNTAX~;
 }
 
-fn bool TomlCursor.accept_word(&self, String word)
+fn sz TomlCursor.mark(&self) => self.pos;
+
+<*
+ @require mark <= self.pos
+*>
+fn void TomlCursor.rewind(&self, sz mark)
 {
-	if (!self.input[self.pos..].starts_with(word)) return false;
-	self.pos += word.len;
-	return true;
+	self.pos = mark;
 }
 
-fn String TomlCursor.since(&self, sz start) @inline => self.input[start..self.pos - 1];
+<*
+ @require mark <= self.pos
+*>
+fn String TomlCursor.since(&self, sz mark) @inline => self.input[mark:self.pos - mark];
 
-<* Bytes on each side of the error position kept in the snippet. *>
+fn String TomlCursor.remaining(&self) @inline => self.input[self.pos..];
+
 const TOML_ERROR_WINDOW = toml::TOML_ERROR_LEN / 2;
 
-struct TomlParser
+fn TomlParseError TomlCursor.capture_error(&self, fault code)
 {
-	inline TomlCursor cursor;
-	Allocator allocator;
-	Object* current_table;
-	TableList explicit_tables;
-	TableList implicit_tables;
-	TableList inline_tables;
-	TableList array_of_tables;
-	bool verbose;
-}
-
-fn TomlParser* TomlParser.init(&self, String s, Allocator allocator, bool verbose = true)
-{
-	*self = { .allocator = allocator, .verbose = verbose };
-	self.cursor.init(s);
-	return self;
-}
-
-fn TomlParseError TomlParser.capture_error(&self, fault code)
-{
-	// Line and column are derived from pos only here, on the error path.
 	sz line = 1;
 	sz line_start = 0;
 	foreach (i, c : self.input[:self.pos])
@@ -113,6 +98,25 @@ fn TomlParseError TomlParser.capture_error(&self, fault code)
 	return err;
 }
 
+struct TomlParser
+{
+	inline TomlCursor cursor;
+	Allocator allocator;
+	Object* current_table;
+	TableList explicit_tables;
+	TableList implicit_tables;
+	TableList inline_tables;
+	TableList array_of_tables;
+	bool verbose;
+}
+
+fn TomlParser* TomlParser.init(&self, String s, Allocator allocator, bool verbose = true)
+{
+	*self = { .allocator = allocator, .verbose = verbose };
+	self.cursor.init(s);
+	return self;
+}
+
 fn bool is_ws(char c) => (c == 0x20 || c == 0x09);
 
 // newline =  x0A     ; LF
@@ -141,7 +145,7 @@ fn bool is_unquoted_key(char c)
 
 fn void? TomlParser.skip_ws(&self)
 {
-	while (is_ws(self.peek())) self.advance()!;
+	while (is_ws(self.peek())) self.advance();
 }
 
 // comment = comment-start-symbol *non-eol
@@ -164,7 +168,7 @@ fn void? TomlParser.skip_comment(&self)
 		// non-eol
 		else
 		{
-			self.advance()!;
+			self.advance();
 		}
 	}
 }
@@ -182,35 +186,15 @@ fn void? TomlParser.skip_ws_comment_newline(&self)
 			case c == '#':
 				self.skip_comment()!;
 			case is_lf(c):
-				self.advance()!;
+				self.advance();
 			case is_cr(c):
-				self.advance()!;
+				self.advance();
 				if (!is_lf(self.peek())) return toml::SYNTAX~;
-				self.advance()!;
+				self.advance();
 			default:
 				break LOOP;
 		}
 	}
-}
-
-fn Object*? TomlParser.boolean(&self)
-{
-	bool value;
-
-	if (self.accept_word("true"))
-	{
-		value = true;
-	}
-	else if (self.accept_word("false"))
-	{
-		value = false;
-	}
-	else
-	{
-		return toml::SYNTAX~;
-	}
-
-	return object::new_bool(value);
 }
 
 // inline-table = inline-table-open [ inline-table-keyvals ] inline-table-close
@@ -268,15 +252,26 @@ fn Object*? TomlParser.value(&self)
 		case '"':
 		case '\'':
 			return self.string()!;
-		case 't':
-		case 'f':
-			return self.boolean()!;
 		case '[':
 			return self.array();
 		case '{':
 			return self.inline_table();
 		default:
-			return self.number_or_datetime();
+			return self.bare_value();
+	}
+}
+
+<* A boolean, number or date-time. Date-times are stored as the text written in the document. *>
+fn Object*? TomlParser.bare_value(&self)
+{
+	sz start = self.mark();
+	Scalar scalar = read_bare_value(&self.cursor)!;
+	switch (scalar.type)
+	{
+		case BOOLEAN: return object::new_bool(scalar.boolean);
+		case INTEGER: return object::new_int(self.allocator, scalar.integer);
+		case FLOAT: return object::new_float(self.allocator, scalar.float64);
+		case DATETIME: return object::new_string(self.allocator, self.since(start));
 	}
 }
 
@@ -313,14 +308,15 @@ fn bool? TomlParser.key(&self, StringList *list)
 		}
 		else
 		{
-			sz start = self.pos;
+			sz key_start = self.mark();
 
 			// unquoted-key
-			while (is_unquoted_key(self.peek())) self.advance()!;
+			while (is_unquoted_key(self.peek())) self.advance();
 
-			if (self.pos <= start) return !list.is_empty();
+			String key = self.since(key_start);
+			if (key.len == 0) return !list.is_empty();
 
-			list.push(self.since(start).copy(list.allocator));
+			list.push(key.copy(list.allocator));
 		}
 
 		self.skip_ws()!;
@@ -564,11 +560,7 @@ fn Object*? TomlParser.toml(&self) => @pool()
 	int max_lines = int::max;
 	while LOOP: (max_lines--)
 	{
-		if (catch err = self.expression(root))
-		{
-			if (err == io::EOF) break LOOP;
-			return err~;
-		}
+		self.expression(root)!;
 
 		if (self.accept('\r'))
 		{
