@@ -98,6 +98,8 @@ fn TomlParseError TomlCursor.capture_error(&self, fault code)
 	return err;
 }
 
+const int MAX_NESTING = 100;
+
 struct TomlParser
 {
 	inline TomlCursor cursor;
@@ -107,6 +109,7 @@ struct TomlParser
 	TableList implicit_tables;
 	TableList inline_tables;
 	TableList array_of_tables;
+	int depth;
 }
 
 fn TomlParser* TomlParser.init(&self, String s, Allocator allocator)
@@ -244,6 +247,12 @@ fn Object*? TomlParser.inline_table(&self)
 	return table;
 }
 
+fn void? TomlParser.enter_nested(&self)
+{
+	if (self.depth >= MAX_NESTING) return toml::SYNTAX~;
+	self.depth++;
+}
+
 fn Object*? TomlParser.value(&self)
 {
 	switch (self.peek())
@@ -252,8 +261,12 @@ fn Object*? TomlParser.value(&self)
 		case '\'':
 			return self.string()!;
 		case '[':
+			self.enter_nested()!;
+			defer self.depth--;
 			return self.array();
 		case '{':
+			self.enter_nested()!;
+			defer self.depth--;
 			return self.inline_table();
 		default:
 			return self.bare_value();
