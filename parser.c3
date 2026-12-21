@@ -107,12 +107,11 @@ struct TomlParser
 	TableList implicit_tables;
 	TableList inline_tables;
 	TableList array_of_tables;
-	bool verbose;
 }
 
-fn TomlParser* TomlParser.init(&self, String s, Allocator allocator, bool verbose = true)
+fn TomlParser* TomlParser.init(&self, String s, Allocator allocator)
 {
-	*self = { .allocator = allocator, .verbose = verbose };
+	*self = { .allocator = allocator };
 	self.cursor.init(s);
 	return self;
 }
