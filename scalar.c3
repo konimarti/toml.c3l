@@ -24,24 +24,7 @@ struct Scalar
 
 const char UNDERSCORE = '_';
 
-fn bool is_value_end(char c)
-{
-	switch (c)
-	{
-		case '\0':
-		case ' ':
-		case '\t':
-		case '\r':
-		case '\n':
-		case ',':
-		case ']':
-		case '}':
-		case '#':
-			return true;
-		default:
-			return false;
-	}
-}
+fn bool is_value_end(char c) => c == '\0' || @ok(" \t\r\n,]}#".index_of_char(c));
 
 fn bool has_date_shape(String token)
 {
@@ -97,11 +80,8 @@ fn Scalar? classify(String token)
 		case "-nan": return { .type = FLOAT, .float64 = double::nan };
 	}
 	if (looks_like_datetime(token)) return { .type = DATETIME, .datetime = parse_datetime(token)! };
-	if (token.starts_with("0x")) return { .type = INTEGER, .integer = prefixed_integer(token, 16)! };
-	if (token.starts_with("0o")) return { .type = INTEGER, .integer = prefixed_integer(token, 8)! };
-	if (token.starts_with("0b")) return { .type = INTEGER, .integer = prefixed_integer(token, 2)! };
 	if (looks_like_float(token)) return { .type = FLOAT, .float64 = decimal_float(token)! };
-	return { .type = INTEGER, .integer = decimal_integer(token)! };
+	return { .type = INTEGER, .integer = integer(token)! };
 }
 
 fn bool looks_like_datetime(String token)
@@ -113,6 +93,8 @@ fn bool looks_like_datetime(String token)
 
 fn bool looks_like_float(String token)
 {
+	// 0xE and 0b1e are integers
+	if (radix_of(token) != 10) return false;
 	foreach (c : token)
 	{
 		if (c == '.' || c == 'e' || c == 'E') return true;
@@ -171,26 +153,33 @@ fn void? check_no_leading_zero(String digits)
 	if (digits.len > 1 && digits[0] == '0') return toml::SYNTAX~;
 }
 
-fn usz sign_length(String token)
+fn uint radix_of(String token)
 {
-	if (token.len > 0 && (token[0] == '+' || token[0] == '-')) return 1;
-	return 0;
+	if (token.len < 2 || token[0] != '0') return 10;
+	switch (token[1])
+	{
+		case 'x': return 16;
+		case 'o': return 8;
+		case 'b': return 2;
+		default: return 10;
+	}
 }
 
-fn long? prefixed_integer(String token, uint radix)
+// [+-] decimal without leading zeros, or 0x / 0o / 0b followed by digits
+fn long? integer(String token)
 {
-	ulong magnitude = digit_group_value(token[2..], radix)!;
-	if (magnitude > long::max) return toml::SYNTAX~;
-	return (long)magnitude;
-}
+	uint radix = radix_of(token);
+	if (radix != 10) return checked_long(digit_group_value(token[2..], radix)!, false)!;
 
-fn long? decimal_integer(String token)
-{
-	usz sign = sign_length(token);
-	String digits = token[sign..];
+	bool negative = token.starts_with("-");
+	String digits = (negative || token.starts_with("+")) ? token[1..] : token;
 	check_no_leading_zero(digits)!;
-	ulong magnitude = digit_group_value(digits, 10)!;
-	if (sign > 0 && token[0] == '-')
+	return checked_long(digit_group_value(digits, 10)!, negative);
+}
+
+fn long? checked_long(ulong magnitude, bool negative)
+{
+	if (negative)
 	{
 		// long::min has no positive counterpart: check its magnitude, negate in ulong
 		if (magnitude > (ulong)long::max + 1) return toml::SYNTAX~;
@@ -228,20 +217,13 @@ fn void? check_float_shape(String token)
 	if (!cursor.at_end()) return toml::SYNTAX~;
 }
 
-fn double? to_double_or_syntax(String text)
-{
-	double? value = text.to_double();
-	if (catch value) return toml::SYNTAX~;
-	return value;
-}
-
 fn double? decimal_float(String token)
 {
 	check_float_shape(token)!;
-	if (!token.contains("_")) return to_double_or_syntax(token);
-
 	@pool()
 	{
-		return to_double_or_syntax(token.treplace("_", ""));
+		double? value = token.treplace("_", "").to_double();
+		if (catch value) return toml::SYNTAX~;
+		return value;
 	};
 }
