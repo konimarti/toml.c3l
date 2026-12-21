@@ -3,9 +3,11 @@
 A [TOML v1.0.0](https://toml.io/en/v1.0.0) parser and validator for the [C3
 programming language](http://c3-lang.org).
 
-* Stdlib-compatible API: `toml::parse`, `tparse`, `load` and `tload` work like
-  their `std::encoding::json` counterparts and return a `std::collections::object::Object*` tree.
-* Unmarshals into structs with `object::unmarshal` ([example below](#decoding-into-structs)).
+* Returns the standard `std::collections::object::Object*` tree, the same type
+  as `std::encoding::json`, and unmarshals into structs with `object::unmarshal`
+  ([example below](#decoding-into-structs)).
+* Precise errors: line, column and a source snippet through an optional `TomlParseError*`; the library never prints.
+* Safe on untrusted input: stops at the first error, frees partial results, and limits nesting to 100 levels.
 * Passes [toml-test](https://github.com/toml-lang/toml-test/) v2.2.0 (valid and invalid decoder tests); datetimes are returned as strings.
 * Includes a command-line TOML validator tool `tomlv` for syntax checking.
 
