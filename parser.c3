@@ -320,6 +320,7 @@ fn bool? TomlParser.key(&self, StringList *list)
 	while (1)
 	{
 		self.skip_ws()!;
+		if (list.len() >= MAX_NESTING) return toml::SYNTAX~;
 
 		if (self.accept('"'))
 		{
@@ -360,7 +361,7 @@ fn void? TomlParser.insert(&self, Object *table, StringList k, Object* v)
 	Object* target = self.create_table(k, table, false, true)!;
 	if (!target.is_keyable())
 	{
-		return toml::SYNTAX~;
+		return toml::DUPLICATE_KEY~;
 	}
 	if (target.has_key(key))
 	{
@@ -395,6 +396,12 @@ fn void? TomlParser.keyval(&self, Object *current_table) => @pool()
 	}
 	self.skip_ws()!;
 
+	// every part of a dotted key is a table level
+	int levels = (int)key.len() - 1;
+	self.depth += levels;
+	defer self.depth -= levels;
+	if (self.depth > MAX_NESTING) return toml::SYNTAX~;
+
 	// parse value
 	Object* val = self.value()!;
 	defer catch val.free();
@@ -402,37 +409,45 @@ fn void? TomlParser.keyval(&self, Object *current_table) => @pool()
 	self.insert(current_table, key, val)!;
 }
 
-fn Object*? TomlParser.get_table(&self, StringList tables, Object *cur)
+// A path goes through a table, or through the last element of an array of tables
+fn Object*? TomlParser.enter(&self, Object* table)
 {
-	foreach (table : tables)
+	if (!table.is_keyable())
 	{
-		if (!cur.is_keyable()) return toml::SYNTAX~;
-		cur = cur.get(table)!;
+		if (!self.state_of(table).array_table) return toml::DUPLICATE_KEY~;
+		table = table.get_at(table.get_len() - 1);
 	}
-	return cur;
+	if (self.state_of(table).inline_table) return toml::DUPLICATE_KEY~;
+	return table;
+}
+
+// A header may only reopen what a path created: a table that no header or dotted key
+// defined, or an array of tables for [[...]]
+fn void? TomlParser.check_header_target(&self, Object* existing, bool array_of_table)
+{
+	TableState state = self.state_of(existing);
+	if (array_of_table)
+	{
+		if (!state.array_table) return toml::SYNTAX~;
+		return;
+	}
+	if (!existing.is_keyable() || state.header || state.dotted || state.inline_table || state.array_table)
+	{
+		return toml::DUPLICATE_KEY~;
+	}
 }
 
 fn Object*? TomlParser.create_table(&self, StringList tables, Object *cur, bool array_of_table, bool save_implicit)
 {
-	foreach (table : tables)
+	foreach (i, table : tables)
 	{
-		if (!cur.is_keyable())
-		{
-			if (cur.is_array() && cur.get_len() > 0)
-			{
-				cur = cur.get_at(cur.get_len() - 1);
-			}
-			else
-			{
-				return toml::SYNTAX~;
-			}
-		}
+		if (save_implicit && self.state_of(cur).array_table) return toml::DUPLICATE_KEY~;
+		cur = self.enter(cur)!;
 
-		if (self.state_of(cur).inline_table)
+		if (!save_implicit && i == tables.len() - 1 && cur.has_key(table))
 		{
-			return toml::DUPLICATE_KEY~;
+			self.check_header_target(cur.get(table)!!, array_of_table)!;
 		}
-
 		cur = cur.get_or_create_obj(table);
 
 		if (save_implicit)
@@ -491,40 +506,6 @@ fn Object*? TomlParser.table(&self, Object *obj) => @pool()
 	if (!self.key(&key)!)
 	{
 		return toml::SYNTAX~;
-	}
-
-	// Verfiy that table does not exist yet
-	if (try tab = self.get_table(key, obj))
-	{
-		if (array_of_table)
-		{
-			// Array table already exists and now check that it
-			// actually is an array (is_indexable())
-			if (!tab.is_array()) return toml::SYNTAX~;
-
-			// An existing array must be an array of tables
-			if (!self.state_of(tab).array_table) return toml::SYNTAX~;
-		}
-		else
-		{
-			// Already defined by dotted keys
-			if (self.state_of(tab).dotted)
-			{
-				return toml::DUPLICATE_KEY~;
-			}
-
-			// Cannot have two explicitly defined tables either
-			if (self.state_of(tab).header)
-			{
-				return toml::DUPLICATE_KEY~;
-			}
-
-			// Cannot conflict with an array of tables
-			if (self.state_of(tab).array_table)
-			{
-				return toml::DUPLICATE_KEY~;
-			}
-		}
 	}
 
 	Object *cur = self.create_table(key, obj, array_of_table, false)!;

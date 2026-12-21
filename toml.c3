@@ -19,6 +19,7 @@ fn Object*? TomlData.get(&self, String dotted_keys) @operator([]) => @pool()
 	Object* value = self.table;
 	foreach (key : keys)
 	{
+		if (!value.is_keyable()) return NOT_FOUND~;
 		value = value.get(key)!;
 	}
 	return value;
