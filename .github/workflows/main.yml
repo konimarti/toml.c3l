@@ -14,34 +14,47 @@ on:
 env:
   C3_VERSION: v0.8.5_1
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  build-linux:
-    runs-on: ubuntu-latest
+  build:
     strategy:
       fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, c3c: c3-linux.tar.gz }
+          - { os: macos-15, c3c: c3-macos.zip }
+          - { os: windows-2022, c3c: c3-windows.zip }
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Setup C3
-        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="${{ github.event.inputs.version || env.C3_VERSION }}"
-          mkdir -p /opt/c3
-          wget -O /tmp/c3.tar.gz "https://github.com/c3lang/c3c/releases/download/${VERSION}/c3-linux.tar.gz"
-          tar -xvzf /tmp/c3.tar.gz -C /opt/c3 --strip-components=1
-          echo "/opt/c3" >> "$GITHUB_PATH"
+          cd "$RUNNER_TEMP"
+          gh release download "$VERSION" -R c3lang/c3c -p '${{ matrix.c3c }}'
+          case '${{ matrix.c3c }}' in
+            *.tar.gz) tar xzf '${{ matrix.c3c }}' ;;
+            *) if [ "$RUNNER_OS" = Windows ]; then 7z x -y -bd '${{ matrix.c3c }}' >/dev/null; else unzip -q '${{ matrix.c3c }}'; fi ;;
+          esac
+          echo "$RUNNER_TEMP/c3" >> "$GITHUB_PATH"
 
       - name: Run unit tests
-        run: |
-          c3c test
+        run: c3c test
 
       - uses: actions/setup-go@v4
 
       - name: Install toml-test
-        run: |
-          go install github.com/toml-lang/toml-test/v2/cmd/toml-test@v2.2.0
+        run: go install github.com/toml-lang/toml-test/v2/cmd/toml-test@v2.2.0
 
       - name: Compile and run toml-test suite
         run: |
           c3c build tomlv
-          toml-test test -toml=1.0 -decoder="build/tomlv -j"
+          exe=build/tomlv
+          if [ "$RUNNER_OS" = Windows ]; then exe=build/tomlv.exe; fi
+          toml-test test -toml=1.0 -decoder="$exe -j"
