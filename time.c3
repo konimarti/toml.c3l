@@ -94,6 +94,8 @@ fn bool TomlDateTime.valid_ranges(&self)
 	return true;
 }
 
+const long YEAR_0_TO_EPOCH_SECONDS = -719528L * 86400L; // 0000-01-01 to 1970-01-01
+
 <* Fields stay as written; for an offset date-time `time` is the UTC instant. Faults with VALUE_OUT_OF_RANGE for an offset outside -12:00..+14:00 and for second 60, the ranges of `DateTime`. *>
 fn DateTime? TomlDateTime.date_time(&self)
 {
@@ -110,10 +112,21 @@ fn DateTime? TomlDateTime.date_time(&self)
 				self.hour, self.minute, self.second, 0);
 			dt.usec = self.nanosecond / 1000;
 		case TIME_ONLY:
-			dt = datetime::at(
-				0, JANUARY, 1,
-				self.hour, self.minute, self.second, 0);
-			dt.usec = self.nanosecond / 1000;
+			// Year 0 lies before the epoch; libc timegm/gmtime_r fail there on macOS and
+			// Windows, so fill the fields by hand (0000-01-01 is a Saturday).
+			dt = {
+				.usec = self.nanosecond / 1000,
+				.sec = (char)self.second,
+				.min = (char)self.minute,
+				.hour = (char)self.hour,
+				.day = 1,
+				.month = JANUARY,
+				.weekday = SATURDAY,
+				.year = 0,
+				.year_day = 0,
+			};
+			long seconds = YEAR_0_TO_EPOCH_SECONDS + self.hour * 3600L + self.minute * 60L + self.second;
+			dt.time = (Time)(seconds * (long)time::SEC + dt.usec);
 	}
 
 	if (self.kind == OFFSET_DATE_TIME)
