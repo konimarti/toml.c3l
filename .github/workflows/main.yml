@@ -48,6 +48,9 @@ jobs:
         run: c3c test
 
       - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
 
       - name: Install toml-test
         run: go install github.com/toml-lang/toml-test/v2/cmd/toml-test@v2.2.0
