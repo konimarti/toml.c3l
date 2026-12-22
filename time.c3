@@ -94,9 +94,11 @@ fn bool TomlDateTime.valid_ranges(&self)
 	return true;
 }
 
-<* Fields stay as written; for an offset date-time `time` is the UTC instant. Faults with VALUE_OUT_OF_RANGE for an offset outside -12:00..+14:00, the range of `DateTime`. *>
+<* Fields stay as written; for an offset date-time `time` is the UTC instant. Faults with VALUE_OUT_OF_RANGE for an offset outside -12:00..+14:00 and for second 60, the ranges of `DateTime`. *>
 fn DateTime? TomlDateTime.date_time(&self)
 {
+	if (self.second == 60) return types::VALUE_OUT_OF_RANGE~;
+
 	DateTime dt;
 	switch (self.kind)
 	{

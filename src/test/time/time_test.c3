@@ -186,3 +186,13 @@ fn void test_local_forms_unchanged() @test
 	DateTime clock = time::parse("07:32:00")!!.date_time()!!;
 	assert(clock.hour == 7 && clock.min == 32);
 }
+
+fn void test_leap_second_faults() @test
+{
+	String[2] inputs = { "07:32:60", "1979-05-27T07:32:60Z" };
+	foreach (text : inputs)
+	{
+		test::@check(@ok(time::parse(text)), "%s", text);
+		test::@check(@catch(time::parse(text)!!.date_time()) == types::VALUE_OUT_OF_RANGE, "%s", text);
+	}
+}
