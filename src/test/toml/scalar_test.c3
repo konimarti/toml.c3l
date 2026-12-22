@@ -5,7 +5,7 @@ import std::io;
 import std::math;
 import std::collections::object;
 
-const fault[*] PUBLIC_FAULTS = { toml::SYNTAX, toml::DUPLICATE_KEY, toml::INVALID_UTF8 };
+const fault[*] PUBLIC_FAULTS = { toml::SYNTAX, toml::DUPLICATE_KEY, toml::INVALID_UTF8, toml::OUT_OF_RANGE };
 
 fn Object* value_of(Object* data, String key) @local => data.get(key)!!;
 
@@ -17,7 +17,20 @@ fn Object* parse_ok(String input, Allocator allocator) @local
 	return data!!;
 }
 
-fn void check_syntax(String input) @local
+fn void check_syntax(String input) @local => check_fault(input, toml::SYNTAX);
+
+fn void check_valid(String input) @local
+{
+	TrackingAllocator tracker;
+	tracker.init(mem);
+	defer tracker.free();
+	Object*? data = toml::parse(&tracker, input);
+	test::@check(@ok(data), "%s", input);
+	if (try data) data.free();
+	test::eq(tracker.allocation_count(), (sz)0);
+}
+
+fn void check_fault(String input, fault expected) @local
 {
 	TrackingAllocator tracker;
 	tracker.init(mem);
@@ -26,7 +39,7 @@ fn void check_syntax(String input) @local
 	Object*? data = toml::parse(&tracker, input, &error);
 	if (catch err = data)
 	{
-		test::@check(err == toml::SYNTAX, "%s: got %s", input, err);
+		test::@check(err == expected, "%s: got %s", input, err);
 		test::eq(tracker.allocation_count(), (sz)0);
 		return;
 	}
@@ -81,7 +94,7 @@ fn void test_malformed_bare_values() @test
 		"1.", ".5", "1.e5", "01.5", "1__0", "_1", "1_", "0x_1", "+0x1", "1e", "1e+", "1e_5", "1_.5", "1._5",
 		"01", "+01", "00", "0x", "0o8", "0b2", "0X1F", "1.5.5", "INF", "nan1", "inf1", "truex", "True", "tru", "falsey",
 		"1979-5-27", "1979-05-27T", "1979-05-27 07", "07:32", "12:00:00.", "1979-13-01", "1979-02-30", "25:00:00",
-		"07:60:00", "1979-05-27T07:32:00+24:00", "1e400", "x", "-", "+", "1-2", "1:2",
+		"07:60:00", "1979-05-27T07:32:00+24:00", "x", "-", "+", "1-2", "1:2",
 	})
 	{
 		check_syntax(string::tformat("a = %s", token));
@@ -108,7 +121,7 @@ fn void test_long_integer() @test
 	defer free(doc);
 	doc[:4] = ((char[])"a = ")[..];
 	doc[4..] = '1';
-	check_syntax((String)doc);
+	check_fault((String)doc, toml::OUT_OF_RANGE);
 }
 
 fn void test_float_out_of_range() @test
@@ -118,7 +131,7 @@ fn void test_float_out_of_range() @test
 	doc[:4] = ((char[])"a = ")[..];
 	doc[4..^3] = '1';
 	doc[^2..] = ((char[])".0")[..];
-	check_syntax((String)doc);
+	check_fault((String)doc, toml::OUT_OF_RANGE);
 }
 
 fn void test_long_float_parses() @test
@@ -230,8 +243,17 @@ fn void test_integer_overflow() @test
 		"9223372036854775808", "-9223372036854775809", "18446744073709551615", "18446744073709551616",
 		"0x8000000000000000", "0xffffffffffffffff", "0o1777777777777777777777", "0b1111111111111111111111111111111111111111111111111111111111111111",
 		"340282366920938463463374607431768211456", "999999999999999999999999999999999999999",
+		"0o1000000000000000000000", "0b10000000000000000000000000000000000000000000000000000000000000000", "1e400", "-1e400", "-6e991",
 	})
 	{
-		check_syntax(string::tformat("a = %s", token));
+		check_fault(string::tformat("a = %s", token), toml::OUT_OF_RANGE);
+	}
+}
+
+fn void test_number_limits_parse() @test
+{
+	foreach (token : (String[]){ "9223372036854775807", "-9223372036854775808", "1.7976931348623157e308", "1e-400" })
+	{
+		check_valid(string::tformat("a = %s", token));
 	}
 }

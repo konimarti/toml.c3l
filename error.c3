@@ -6,7 +6,9 @@ faultdef
 	<* A key or table is defined twice, or an inline table is extended after its definition. *>
 	DUPLICATE_KEY,
 	<* Invalid UTF-8, or a character TOML does not allow. *>
-	INVALID_UTF8;
+	INVALID_UTF8,
+	<* A number does not fit a 64-bit integer or a double. *>
+	OUT_OF_RANGE;
 
 <* Bytes of the offending line kept in TomlParseError.snippet. *>
 const TOML_ERROR_LEN = 80;

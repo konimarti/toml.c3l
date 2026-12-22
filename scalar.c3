@@ -142,7 +142,7 @@ fn ulong? digit_group_value(String digits, uint radix)
 	{
 		if (c == UNDERSCORE) continue;
 		uint digit = digit_value(c, radix)!!;
-		if (value > (ulong::max - digit) / radix) return toml::SYNTAX~;
+		if (value > (ulong::max - digit) / radix) return toml::OUT_OF_RANGE~;
 		value = value * radix + digit;
 	}
 	return value;
@@ -182,10 +182,10 @@ fn long? checked_long(ulong magnitude, bool negative)
 	if (negative)
 	{
 		// long::min has no positive counterpart: check its magnitude, negate in ulong
-		if (magnitude > (ulong)long::max + 1) return toml::SYNTAX~;
+		if (magnitude > (ulong)long::max + 1) return toml::OUT_OF_RANGE~;
 		return (long)(0 - magnitude);
 	}
-	if (magnitude > long::max) return toml::SYNTAX~;
+	if (magnitude > long::max) return toml::OUT_OF_RANGE~;
 	return (long)magnitude;
 }
 
@@ -223,7 +223,10 @@ fn double? decimal_float(String token)
 	@pool()
 	{
 		double? value = token.treplace("_", "").to_double();
-		if (catch value) return toml::SYNTAX~;
+		if (catch err = value)
+		{
+			return err == string::FLOAT_OUT_OF_RANGE ? toml::OUT_OF_RANGE~ : toml::SYNTAX~;
+		}
 		return value;
 	};
 }

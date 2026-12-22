@@ -32,7 +32,7 @@ fn void test_syntax_fault() @test
 	check("[t", toml::SYNTAX);
 	check("a = 01", toml::SYNTAX);
 	check("a = 2021-13-01", toml::SYNTAX);
-	check("a = 9223372036854775808999999999999999999999999999", toml::SYNTAX);
+	check("a = 9223372036854775808999999999999999999999999999", toml::OUT_OF_RANGE);
 }
 
 fn void test_impossible_date_time() @test

@@ -48,7 +48,8 @@ part of the path is not a table. For keys that contain a dot, chain
 The library itself never prints anything; it stops parsing at the first
 error and returns a fault. Pass a `TomlParseError*` to `parse` or `load`
 to get the error's line, column and a bounded source snippet back.
-The fault is `toml::SYNTAX`, `toml::DUPLICATE_KEY` or `toml::INVALID_UTF8`.
+The fault is `toml::SYNTAX`, `toml::DUPLICATE_KEY`, `toml::INVALID_UTF8` or
+`toml::OUT_OF_RANGE` (a number does not fit a 64-bit integer or a double).
 The `tomlv` CLI tool uses this to render a diagnostic:
 
 ```sh
