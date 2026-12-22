@@ -47,7 +47,7 @@ jobs:
       - name: Run unit tests
         run: c3c test
 
-      - uses: actions/setup-go@v4
+      - uses: actions/setup-go@v5
 
       - name: Install toml-test
         run: go install github.com/toml-lang/toml-test/v2/cmd/toml-test@v2.2.0
